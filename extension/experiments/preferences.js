@@ -111,6 +111,8 @@ var reply_prefs = class extends ExtensionCommon.ExtensionAPI {
           try {
             const positionVal = await legacyPrefsManager.getLegacyPref(
               `${BASE_PREF_NAME}${identityStr}${PREF_REPLY_POS}`,
+              null,
+              false,
             )
             return POSITION_MAP[positionVal]
           } catch (ex) {

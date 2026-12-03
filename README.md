@@ -45,7 +45,7 @@ This fork declares compatibility through **Thunderbird 170**. The compose editor
 
 | Extension version | Thunderbird version |
 |-------------------|---------------------|
-| 4.0.33 | **128.0 – 170.\*** |
+| 4.0.33 – 4.0.34 | **128.0 – 170.\*** |
 | 4.0.30 – 4.0.32 | 128.0 – 160.* |
 | 4.0.29 | 128.0 – 156.* |
 | 4.0.27 – 4.0.28 | 128.0 – 155.* |

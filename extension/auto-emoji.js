@@ -62,12 +62,17 @@ const autoEmoji = (function () {
       textcomplete.dropdown.el.popover = "auto"
     }
 
-    const domElem = document.querySelector("ul.dropdown-menu.textcomplete-dropdown")
+    const domElem = document.querySelector(
+      "ul.dropdown-menu.textcomplete-dropdown",
+    )
     if (!domElem) {
       document.body.appendChild(textcomplete.el)
     }
     const destroy = function () {
-      textcomplete.destroy()
+      if (textcomplete) {
+        textcomplete.destroy()
+        textcomplete = null
+      }
     }
 
     return destroy

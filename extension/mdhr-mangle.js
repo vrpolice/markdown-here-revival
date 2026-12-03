@@ -100,6 +100,9 @@ export class MdhrMangle {
     const convertElems = this.doc.body.querySelectorAll("a, b, strong, i, em")
     const td = new TurndownService()
     for (const e of convertElems) {
+      if (!e.isConnected) {
+        continue
+      }
       const md = this.doc.createElement("span")
       const wrapper = this.doc.createElement("x-turndown-root")
       wrapper.id = "turndown-root"

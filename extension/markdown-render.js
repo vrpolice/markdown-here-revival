@@ -14,7 +14,7 @@
  * That way, we minimize the amount of code that needs to be loaded in every page.
  */
 
-import { marked } from "./vendor/marked.esm.js"
+import { Marked } from "./vendor/marked.esm.js"
 import hljs from "./highlightjs/highlightjs.esm.js"
 import { markedHighlight } from "./vendor/marked-highlight.esm.js"
 import markedExtendedTables from "./vendor/marked-extended-tables.esm.js"
@@ -23,15 +23,10 @@ import { urlSchemify } from "./marked-link-scheme.esm.js"
 
 import OptionsStore from "./options/options-storage.js"
 
-const defaultMarkedOptions = Object.assign({}, marked.getDefaults(), {
-  mangle: undefined,
-  headerIds: undefined,
-  headerPrefix: undefined,
-  smartypants: undefined,
-})
+let markedInstance = new Marked()
 
 export async function resetMarked(userprefs) {
-  marked.setOptions(defaultMarkedOptions)
+  const nextMarked = new Marked()
 
   if (userprefs) {
     userprefs = {
@@ -49,19 +44,19 @@ export async function resetMarked(userprefs) {
     breaks: userprefs["gfm-line-breaks-enabled"],
   }
 
-  marked.setOptions(markedOptions)
-  marked.use(urlSchemify())
-  marked.use(markedExtendedTables())
-  marked.use(markedLinkifyIt({}, { fuzzyLink: false }))
+  nextMarked.setOptions(markedOptions)
+  nextMarked.use(urlSchemify())
+  nextMarked.use(markedExtendedTables())
+  nextMarked.use(markedLinkifyIt({}, { fuzzyLink: false }))
   if (userprefs["smart-replacements-enabled"]) {
     const { markedSmartStuff } = await import("./marked-smartstuff.esm.js")
-    marked.use(markedSmartStuff())
+    nextMarked.use(markedSmartStuff())
   }
-  marked.use(
+  nextMarked.use(
     markedHighlight({
       langPrefix: "hljs language-",
       highlight(code, lang) {
-        const lowerLang = lang.toLowerCase()
+        const lowerLang = (lang || "").toLowerCase()
         const language = hljs.getLanguage(lowerLang) ? lowerLang : "plaintext"
         return hljs.highlight(code, { language }).value
       },
@@ -73,12 +68,12 @@ export async function resetMarked(userprefs) {
       math_renderer: userprefs["math-renderer"],
       math_url: userprefs["math-value"],
     }
-    marked.use(markedMath(mathOptions))
+    nextMarked.use(markedMath(mathOptions))
   }
   if (userprefs["emoji-shortcode-enabled"]) {
     const { markedEmoji } = await import("./vendor/marked-emoji.esm.js")
     const { default: emojis } = await import("./data/shortcodes.mjs")
-    marked.use(markedEmoji({ emojis, renderer: (token) => token.emoji }))
+    nextMarked.use(markedEmoji({ emojis, renderer: (token) => token.emoji }))
   }
 
   if (userprefs["buglink-enabled"]) {
@@ -86,11 +81,16 @@ export async function resetMarked(userprefs) {
     const bug_url = userprefs["buglink-url"]
     const bug_text = userprefs["buglink-text"]
     if (bug_url.includes("{bug_number}") && bug_text.includes("{bug_number}")) {
-      marked.use(buglink.BugLinker({ url_template: bug_url, text_template: bug_text }))
+      nextMarked.use(
+        buglink.BugLinker({ url_template: bug_url, text_template: bug_text }),
+      )
     } else {
-      console.log("Buglink disabled due to misconfiguration. Check it's settings!")
+      console.log(
+        "Buglink disabled due to misconfiguration. Check it's settings!",
+      )
     }
   }
+  markedInstance = nextMarked
 }
 
 /**
@@ -98,5 +98,5 @@ export async function resetMarked(userprefs) {
  render html into pretty text.
  */
 export async function markdownRender(mdText) {
-  return await marked.parse(mdText)
+  return await markedInstance.parse(mdText)
 }

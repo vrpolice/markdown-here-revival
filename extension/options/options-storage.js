@@ -75,16 +75,23 @@ export function MDHROptionsMigrate() {
 }
 
 function MDHROptionsStore() {
-  let main_css_default_p = fetchExtFile("/default.css")
-  let DEFAULTS = Object.assign({}, kOptDefaults)
+  const mainCssDefaultPromise = fetchExtFile("/default.css").catch(() => "")
+  const DEFAULTS = Object.assign({}, kOptDefaults)
 
-  main_css_default_p.then(async function (value) {
+  mainCssDefaultPromise.then((value) => {
     DEFAULTS["main-css"] = value
   })
 
+  async function ensureDefaultMainCSS(options, defaults) {
+    if (!defaults["main-css"]) {
+      defaults["main-css"] = await mainCssDefaultPromise
+    }
+    return null
+  }
+
   return new OptionsSync({
     defaults: DEFAULTS,
-    migrations: MIGRATIONS,
+    migrations: [ensureDefaultMainCSS, ...MIGRATIONS],
     logging: false,
   })
 }

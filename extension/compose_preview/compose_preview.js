@@ -53,8 +53,8 @@ function escapeHTML(strings, html) {
 
 function cloneRenderedMessage() {
   const sourceDocument = p_iframe.contentDocument
-  makeStylesExplicit(sourceDocument)
   const clonedDocument = sourceDocument.cloneNode(true)
+  makeStylesExplicit(sourceDocument, clonedDocument)
 
   for (const sourceWrapper of sourceDocument.querySelectorAll(
     "div.external-content",
@@ -78,23 +78,41 @@ function cloneRenderedMessage() {
   return clonedDocument
 }
 
-function makeStylesExplicit(html_msg) {
+function makeStylesExplicit(sourceDoc, targetDoc = sourceDoc) {
   function filterExcluded(elem) {
     if (elem.classList.contains("markdown-here-exclude")) {
       return NodeFilter.FILTER_REJECT
     }
     return NodeFilter.FILTER_ACCEPT
   }
-  const treeWalker = html_msg.createTreeWalker(
-    html_msg.body,
+  const sourceWalker = sourceDoc.createTreeWalker(
+    sourceDoc.body,
     NodeFilter.SHOW_ELEMENT,
     filterExcluded,
   )
+  const targetWalker =
+    targetDoc === sourceDoc
+      ? sourceWalker
+      : targetDoc.createTreeWalker(
+          targetDoc.body,
+          NodeFilter.SHOW_ELEMENT,
+          filterExcluded,
+        )
   if (!cssInliner) {
     cssInliner = new CSSInliner()
   }
-  while (treeWalker.nextNode()) {
-    cssInliner.inlineStylesForSingleElement(treeWalker.currentNode)
+  while (sourceWalker.nextNode()) {
+    const targetNode =
+      targetWalker === sourceWalker
+        ? sourceWalker.currentNode
+        : targetWalker.nextNode()
+    if (!targetNode) {
+      break
+    }
+    cssInliner.inlineStylesForSingleElement(
+      sourceWalker.currentNode,
+      targetNode,
+    )
   }
 }
 
@@ -171,10 +189,15 @@ async function renderMDEmail(msg_html, imageIds, imageSources) {
 
 async function sendPreviewStateToCompose(tabId, value) {
   if (tabId) {
-    return await messenger.tabs.sendMessage(tabId, {
-      action: "md-preview-toggle",
-      value: value,
-    })
+    try {
+      return await messenger.tabs.sendMessage(tabId, {
+        action: "md-preview-toggle",
+        value: value,
+      })
+    } catch {
+      // Compose script may not have finished initializing yet.
+      return null
+    }
   }
 }
 
@@ -203,10 +226,17 @@ async function setClassicMode() {
   const tabId = await getTabIdFromWinId(context.windowId)
   await messenger.ex_customui.setLocalOptions({ mode: "classic", hidden: true })
   await sendPreviewStateToCompose(tabId, true)
-  await messenger.runtime.sendMessage({ action: "set-composeaction-bw" })
+  if (tabId) {
+    await messenger.runtime.sendMessage({
+      action: "set-composeaction-bw",
+      tabId,
+    })
+  }
 }
 
 async function setModernMode() {
+  const context = await messenger.ex_customui.getContext()
+  const tabId = await getTabIdFromWinId(context.windowId)
   const savedState = await OptionsStore.get([
     "preview-width",
     "enable-markdown-mode",
@@ -218,10 +248,11 @@ async function setModernMode() {
     width: preview_width,
     hidden: hidden,
   })
-  if (!hidden) {
-    await messenger.runtime.sendMessage({ action: "set-composeaction-purple" })
-  } else {
-    await messenger.runtime.sendMessage({ action: "set-composeaction-bw" })
+  if (tabId) {
+    await messenger.runtime.sendMessage({
+      action: !hidden ? "set-composeaction-purple" : "set-composeaction-bw",
+      tabId,
+    })
   }
 }
 
@@ -232,7 +263,7 @@ function getMdhrRaw(msg_doc, renderedDocument) {
   rawHolder.classList.add("mdhr-raw")
   rawHolder.setAttribute("style", MDHR_RAW_CSS)
   rawHolder.setAttribute("aria-hidden", "true")
-  rawHolder.innerText = "&#8203;"
+  rawHolder.innerText = "\u200B"
   const encoded = strToBase64(content)
   rawHolder.title = `${MDHR_RAW_PREFIX}${encoded}`
   return rawHolder
@@ -321,7 +352,11 @@ async function previewFrameLoaded(e) {
 
   window.addEventListener(
     "resize",
-    debounce(function (event) {
+    debounce(async function () {
+      const mdhr_mode = (await OptionsStore.get("mdhr-mode"))["mdhr-mode"]
+      if (mdhr_mode !== "modern") {
+        return
+      }
       const preview_width = p_iframe.parentElement.clientWidth
       if (preview_width > 0) {
         OptionsStore.set({ "preview-width": preview_width })
@@ -331,11 +366,36 @@ async function previewFrameLoaded(e) {
 }
 
 async function scrollTo(payload) {
-  const target = p_iframe.contentDocument.scrollingElement
+  const target = p_iframe.contentDocument?.scrollingElement
+  if (!target || !Number.isFinite(payload?.percentage)) {
+    return
+  }
   const targetAvbSpace = target.scrollHeight - target.clientHeight
+  if (targetAvbSpace <= 0) {
+    return
+  }
   const scrollTop = payload.percentage * targetAvbSpace
 
   return target.scrollTo({ top: scrollTop, behavior: "smooth" })
+}
+
+async function refreshPreviewStyles() {
+  const doc = p_iframe.contentDocument
+  if (!doc) {
+    return
+  }
+  const [main_css, syntax_css] = await Promise.all([
+    getMainCSS(),
+    getSyntaxCSS(),
+  ])
+  const mainStyle = doc.getElementById("MDHR_main_css")
+  if (mainStyle) {
+    mainStyle.textContent = main_css
+  }
+  const syntaxStyle = doc.getElementById("MDHR_syntax_css")
+  if (syntaxStyle) {
+    syntaxStyle.textContent = syntax_css
+  }
 }
 
 function addDoctype(html_string) {
@@ -429,7 +489,7 @@ messenger.runtime.onMessage.addListener(
             throw error
           })
       case "cp.renderer-reset":
-        return resetMarked()
+        return Promise.all([resetMarked(), refreshPreviewStyles()])
       case "cp.toggle-preview":
         if (request.windowId !== context.windowId) {
           return false

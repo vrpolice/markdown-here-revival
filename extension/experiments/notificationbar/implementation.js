@@ -258,12 +258,16 @@ var notificationbar = class extends ExtensionAPI {
   // Observer for the domwindowclosed notification, to remove
   // obsolete notifications from the notificationsMap.
   observe(aSubject, aTopic, aData) {
+    if (!this.context) {
+      return;
+    }
     let win = this.context.extension.windowManager.convert(aSubject);
-    this.notificationsMap.forEach((value, key) => {
+    for (const [key, value] of [...this.notificationsMap.entries()]) {
       if (value.properties.windowId == win.id) {
         this.notificationsMap.delete(key);
+        this.emitter.emit('closed', win.id, key, false);
       }
-    });
+    }
   }
 
   getAPI(context) {

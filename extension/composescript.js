@@ -45,6 +45,7 @@ function requestHandler(request, sender, sendResponse) {
         emojiDestroy = null
       }
     }
+    return Promise.resolve("okay")
   } else if (request.action === "check-forgot-render") {
     return Promise.resolve(looksLikeMarkdown(window.document))
   } else if (request.action === "get-raw-html") {
@@ -52,8 +53,9 @@ function requestHandler(request, sender, sendResponse) {
   } else if (request.action === "disable-mutation-listener") {
     MsgMutationObserver.disconnect()
     debouncedRenderPreview.cancel()
+    return Promise.resolve("okay")
   }
-  return Promise.resolve("okay")
+  return false
 }
 messenger.runtime.onMessage.addListener(requestHandler)
 
@@ -294,10 +296,14 @@ const debouncedRenderPreview = MdhrPreviewHelpers.debounceTrailing(
 let currentlyScrolling = null
 
 function calculateScrollPercentage(elem) {
+  if (!elem) {
+    return 0
+  }
   const scrolledAvbSpace = elem.scrollHeight - elem.clientHeight
-  const scrolledAmount =
-    elem.scrollTop * (1 + elem.clientHeight / scrolledAvbSpace)
-  return scrolledAmount / elem.scrollHeight
+  if (scrolledAvbSpace <= 0) {
+    return 0
+  }
+  return elem.scrollTop / scrolledAvbSpace
 }
 
 const clearCurrentlyScrolling = MdhrPreviewHelpers.debounceTrailing(() => {
@@ -305,15 +311,22 @@ const clearCurrentlyScrolling = MdhrPreviewHelpers.debounceTrailing(() => {
 }, 1000)
 
 async function composeScroll(scrolled) {
+  if (!scrolled) {
+    return
+  }
   const percentage = calculateScrollPercentage(scrolled)
   if (currentlyScrolling && currentlyScrolling !== scrolled) {
     return
   }
   currentlyScrolling = scrolled
-  await messenger.runtime.sendMessage({
-    action: "cp.scroll-to",
-    payload: { percentage: percentage },
-  })
+  try {
+    await messenger.runtime.sendMessage({
+      action: "cp.scroll-to",
+      payload: { percentage: percentage },
+    })
+  } catch {
+    // Preview frame may still be initializing.
+  }
   clearCurrentlyScrolling()
 }
 
@@ -323,7 +336,10 @@ window.addEventListener(
     if (previewHidden) {
       return
     }
-    const scrolled = e.target.scrollingElement
+    const scrolled = e.target?.scrollingElement
+    if (!scrolled) {
+      return
+    }
     await composeScroll(scrolled)
   },
   { capture: true, passive: true },

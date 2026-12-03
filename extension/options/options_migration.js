@@ -114,12 +114,16 @@ export async function migrate_syntaxCSS(options, defaults) {
 export async function migrate_badMathValue(options, defaults) {
   // The math formula img code gets escaped too many times
   let math_value = options["math-value"]
-  if (math_value[0] === '"') {
+  if (typeof math_value === "string" && math_value[0] === '"') {
     console.log("Unescaping math-value to fix math rendering")
-    while (math_value[0] === '"') {
-      math_value = JSON.parse(math_value)
+    try {
+      while (typeof math_value === "string" && math_value[0] === '"') {
+        math_value = JSON.parse(math_value)
+      }
+      return { "math-value": math_value }
+    } catch {
+      return { "math-value": defaults["math-value"] }
     }
-    return { "math-value": math_value }
   }
   return null
 }

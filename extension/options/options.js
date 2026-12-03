@@ -32,8 +32,6 @@ import {
   const previewInput = document.getElementById("preview_input")
   const previewIframe = document.getElementById("preview")
   let inputDirty = true
-  // eslint-disable-next-line no-unused-vars
-  let checkChangeTimeout = null
   let savedMsgToast
   let invalidMsgToast
 
@@ -84,17 +82,19 @@ import {
 
     document.addEventListener("click", link_onClicked)
 
-    document.getElementById("copyVersionToClipboard").addEventListener("click", function (e) {
-      e.preventDefault()
-      e.stopPropagation()
-      const copyText = document.getElementById("versionInfo").innerText
-      navigator.clipboard.writeText(copyText)
-      const check = e.target.nextElementSibling
-      check.classList.add("show")
-      setTimeout(function () {
-        check.classList.remove("show")
-      }, 5000)
-    })
+    document
+      .getElementById("copyVersionToClipboard")
+      .addEventListener("click", function (e) {
+        e.preventDefault()
+        e.stopPropagation()
+        const copyText = document.getElementById("versionInfo").innerText
+        navigator.clipboard.writeText(copyText)
+        const check = e.target.nextElementSibling
+        check.classList.add("show")
+        setTimeout(function () {
+          check.classList.remove("show")
+        }, 5000)
+      })
 
     const SyntaxCSSStyles = await getHljsStyles()
     for (const [name, filename] of Object.entries(SyntaxCSSStyles)) {
@@ -109,15 +109,18 @@ import {
       let rv = await OptionsStore.get("hotkey-input")
       let displayShortcut = rv["hotkey-input"]
       if (navigator.platform === "MacIntel") {
-        const shortcutStruct = hotkeyHandler.setMacShortcutDisplay(displayShortcut)
-        document.getElementById("hotkey-display-str").innerText = shortcutStruct.macShortcut
+        const shortcutStruct =
+          hotkeyHandler.setMacShortcutDisplay(displayShortcut)
+        document.getElementById("hotkey-display-str").innerText =
+          shortcutStruct.macShortcut
         document.getElementById("hotkey-input").value = shortcutStruct.shortcut
       } else {
-        document.getElementById("hotkey-display-str").innerText = displayShortcut
+        document.getElementById("hotkey-display-str").innerText =
+          displayShortcut
       }
 
       await OptionsStore.syncForm(form)
-      form.addEventListener("options-sync:form-synced", await onOptionsSaved)
+      form.addEventListener("options-sync:form-synced", onOptionsSaved)
       document
         .getElementById("markdown-mode")
         .addEventListener("change", handleMarkdownModeDefault)
@@ -146,13 +149,17 @@ import {
   async function onOptionsSaved(e) {
     await handleUIMode()
     handleMathRenderer()
-    await handleInput()
     handleDirectives()
     handleEmojiAutocomplete()
     await handleBodyText()
-    showSavedMsg()
-    await messenger.runtime.sendMessage({ action: "cp.renderer-reset" })
     await resetMarked()
+    await handleInput()
+    showSavedMsg()
+    try {
+      await messenger.runtime.sendMessage({ action: "cp.renderer-reset" })
+    } catch {
+      // No open compose preview window is listening for a renderer reset.
+    }
   }
 
   function activatePillNav() {
@@ -167,9 +174,12 @@ import {
   }
 
   function activatePill(url_hash) {
-    const selector = `nav a.nav-link[data-bs-toggle='pill'][data-bs-target='${url_hash}']`
-    const triggerEl = document.querySelector(selector)
-    bootstrap.Tab.getInstance(triggerEl).show()
+    const triggerEl = [
+      ...document.querySelectorAll("nav a.nav-link[data-bs-toggle='pill']"),
+    ].find((el) => el.dataset.bsTarget === url_hash)
+    if (triggerEl) {
+      bootstrap.Tab.getInstance(triggerEl)?.show()
+    }
   }
 
   function escapeHTML(strings, html) {
@@ -178,6 +188,7 @@ import {
 
   function handlePreviewLoad() {
     inputDirty = true
+    checkPreviewChanged()
   }
 
   function getScrollSize(e) {
@@ -194,7 +205,8 @@ import {
 
   function setPreviewScroll() {
     let preview_scroll = previewIframe.contentDocument.scrollingElement
-    preview_scroll.scrollTop = getScrollPercent() * getScrollSize(preview_scroll)
+    preview_scroll.scrollTop =
+      getScrollPercent() * getScrollSize(preview_scroll)
   }
 
   async function doRender(mdText) {
@@ -210,7 +222,11 @@ import {
     const main_css_p = getMainCSS()
     const html_p = markdownRender(mdText)
 
-    const [main_css, syntax_css, html] = await Promise.all([main_css_p, syntax_css_p, html_p])
+    const [main_css, syntax_css, html] = await Promise.all([
+      main_css_p,
+      syntax_css_p,
+      html_p,
+    ])
     return { html, main_css, syntax_css }
   }
 
@@ -218,8 +234,11 @@ import {
     if (inputDirty) {
       const response = await doRender(previewInput.value)
       try {
-        let style_elem = previewIframe.contentDocument.getElementById("main_css")
-        style_elem.replaceChildren(previewIframe.contentDocument.createTextNode(response.main_css))
+        let style_elem =
+          previewIframe.contentDocument.getElementById("main_css")
+        style_elem.replaceChildren(
+          previewIframe.contentDocument.createTextNode(response.main_css),
+        )
 
         style_elem = previewIframe.contentDocument.getElementById("syntax_css")
         style_elem.replaceChildren(
@@ -234,7 +253,6 @@ import {
       } catch (reason) {
         console.log(`Error rendering preview. ${reason}`)
       } finally {
-        checkChangeTimeout = setTimeout(checkPreviewChanged, 100)
         inputDirty = false
       }
     }
@@ -243,7 +261,9 @@ import {
   async function setInitialText() {
     if (previewInput.value === "") {
       const preview_lang = await getLanguage()
-      previewInput.value = await fetchExtFile(`/_locales/${preview_lang}/preview.md`)
+      previewInput.value = await fetchExtFile(
+        `/_locales/${preview_lang}/preview.md`,
+      )
     }
   }
 
@@ -268,7 +288,8 @@ import {
     document.getElementById("mdhrVersion").innerText = appManifest.version
     document.getElementById("mdhrThunderbirdVersion").innerText =
       `${browser_info.name} ${browser_info.version} ${browser_info.buildID}`
-    document.getElementById("mdhrOS").innerText = `${platform.os} ${platform.arch}`
+    document.getElementById("mdhrOS").innerText =
+      `${platform.os} ${platform.arch}`
   }
 
   async function loadChangeList() {
@@ -356,7 +377,10 @@ import {
     // This is the "Forgot to Render" option, enable it in Classic Mode
     elem = document.getElementById("forgot-to-render")
     elem.disabled = false
-    await messenger.runtime.sendMessage({ action: "mdhr-mode-set", mode: "classic" })
+    await messenger.runtime.sendMessage({
+      action: "mdhr-mode-set",
+      mode: "classic",
+    })
   }
 
   async function enableModernOptions() {
@@ -368,7 +392,10 @@ import {
     // This is the "Forgot to Render" option, disable it in Modern Mode
     elem = document.getElementById("forgot-to-render")
     elem.disabled = true
-    await messenger.runtime.sendMessage({ action: "mdhr-mode-set", mode: "modern" })
+    await messenger.runtime.sendMessage({
+      action: "mdhr-mode-set",
+      mode: "modern",
+    })
   }
 
   function handleMathRenderer(e) {
@@ -403,9 +430,11 @@ import {
 
   function handleDirectives(e) {
     let enabled = document.getElementById("buglink-enabled")
-    document.querySelectorAll("#buglink-extras input.form-text").forEach((elem) => {
-      elem.disabled = !enabled.checked
-    })
+    document
+      .querySelectorAll("#buglink-extras input.form-text")
+      .forEach((elem) => {
+        elem.disabled = !enabled.checked
+      })
   }
 
   function handleEmojiAutocomplete(e) {

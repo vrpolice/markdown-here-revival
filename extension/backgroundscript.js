@@ -81,12 +81,16 @@ messenger.runtime.onInstalled.addListener(async (details) => {
 // See the comment in markdown-render.js for why we do this.
 messenger.runtime.onMessage.addListener(
   function (request, sender, responseCallback) {
-    // The content script can load in a not-real tab (like the search box), which
-    // has an invalid `sender.tab` value. We should just ignore these pages.
-    if (typeof sender.tab?.id === "undefined" || sender.tab.id < 0) {
+    if (!request || typeof request.action !== "string") {
       return false
     }
-    if (!request.action && request.popupCloseMode) {
+    const targetTabId = Number.isInteger(request.tabId)
+      ? request.tabId
+      : sender.tab?.id
+    // The content script can load in a not-real tab (like the search box), which
+    // has an invalid `sender.tab` value. We should just ignore these pages,
+    // unless a CustomUI frame explicitly passes a valid `request.tabId`.
+    if (typeof targetTabId === "undefined" || targetTabId < 0) {
       return false
     }
     // Ignore messages for compose-preview pane
@@ -102,7 +106,7 @@ messenger.runtime.onMessage.addListener(
     } else if (request.action === "fetch-emojis") {
       return fetchEmojis()
     } else if (request.action === "set-composeaction-purple") {
-      messenger.composeAction.setIcon({
+      return messenger.composeAction.setIcon({
         path: {
           16: "images/md_fucsia.svg",
           19: "images/md_fucsia.svg",
@@ -110,11 +114,10 @@ messenger.runtime.onMessage.addListener(
           38: "images/md_fucsia.svg",
           64: "images/md_fucsia.svg",
         },
-        tabId: sender.tab.id,
+        tabId: targetTabId,
       })
-      return false
     } else if (request.action === "set-composeaction-bw") {
-      messenger.composeAction.setIcon({
+      return messenger.composeAction.setIcon({
         path: {
           16: "images/md_bw.svg",
           19: "images/md_bw.svg",
@@ -122,9 +125,8 @@ messenger.runtime.onMessage.addListener(
           38: "images/md_bw.svg",
           64: "images/md_bw.svg",
         },
-        tabId: sender.tab.id,
+        tabId: targetTabId,
       })
-      return false
     } else if (request.action === "open-tab") {
       messenger.tabs.create({
         url: request.url,
@@ -143,7 +145,7 @@ messenger.runtime.onMessage.addListener(
       }
       return Promise.resolve(["test-bg-request", "test-bg-request-ok"])
     } else if (request.action === "update-hotkey") {
-      return updateHotKey(request.hotkey_value, request.hotkey_tooltip)
+      return updateHotKey(null, request.hotkey_value)
     } else if (request.action === "compose-window") {
       return messenger.tabs.get(sender.tab.id).then((tab) => ({
         windowId: tab.windowId,
@@ -255,7 +257,7 @@ async function loadOldMarkdown(bodyHTML, resolveImageSource) {
 
 messenger.menus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === menu_edit_markdown_id) {
-    for (const msgHeader of info.selectedMessages.messages) {
+    for (const msgHeader of info.selectedMessages?.messages || []) {
       const messageId = msgHeader.id
       if (await messenger.ex_customui.editDraft(messageId)) {
         continue
@@ -323,12 +325,16 @@ messenger.commands.onCommand.addListener(async function (command) {
 })
 
 function withTimeout(promise, ms, label) {
+  let timerId
   return Promise.race([
     promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error(`Timeout: ${label} (${ms}ms)`)), ms),
-    ),
-  ])
+    new Promise((_, reject) => {
+      timerId = setTimeout(
+        () => reject(new Error(`Timeout: ${label} (${ms}ms)`)),
+        ms,
+      )
+    }),
+  ]).finally(() => clearTimeout(timerId))
 }
 
 messenger.compose.onBeforeSend.addListener(async function (tab, details) {
@@ -510,12 +516,30 @@ async function doClassicRender(windowId) {
   if (composeDetails.isPlainText) {
     return
   }
-  await messenger.tabs.sendMessage(tabId, { action: "request-preview" })
+  const renderedHTML = await getRenderedContentWhenReady({
+    requestRender: async () => {
+      const renderResponse = await withTimeout(
+        messenger.tabs.sendMessage(tabId, { action: "request-preview" }),
+        5000,
+        "request-preview",
+      )
+      if (!renderResponse?.imageSessionId) {
+        throw new Error("Preview did not confirm rendering")
+      }
+      return renderResponse
+    },
+    getRenderedContent: () =>
+      withTimeout(
+        messenger.runtime.sendMessage({
+          action: "cp.get-content",
+          windowId,
+        }),
+        5000,
+        "cp.get-content",
+      ),
+  })
   const renderedDocument = new DOMParser().parseFromString(
-    await messenger.runtime.sendMessage({
-      action: "cp.get-content",
-      windowId,
-    }),
+    renderedHTML,
     "text/html",
   )
   if (!renderedDocument.body.innerHTML) {
@@ -607,44 +631,45 @@ async function openNotification(windowId, message, priority, button_labels) {
   })
 }
 
-async function updateHotKey(rendered = null) {
-  OptionsStore.get(["hotkey-input", "mdhr-mode", "enable-markdown-mode"]).then(
-    async ({
-      "hotkey-input": hotkey_value,
-      "mdhr-mode": mdhr_mode,
-      "enable-markdown-mode": enable_preview,
-    }) => {
-      const shortkeyStruct = getShortcutStruct(hotkey_value)
-      let tooltip
-      if (!shortkeyStruct.macShortcut) {
-        tooltip = shortkeyStruct.shortcut
-      } else {
-        tooltip = shortkeyStruct.macShortcut
-      }
-      try {
-        await messenger.commands.update({
-          name: "toggle-markdown",
-          shortcut: hotkey_value,
-        })
-        if (rendered !== null) {
-          enable_preview = rendered
-        }
-        let tooltip_msg
-        if (mdhr_mode === "classic") {
-          tooltip_msg = !enable_preview ? "enable" : "disable"
-        } else if (mdhr_mode === "modern") {
-          tooltip_msg = enable_preview ? "enable" : "disable"
-        } else {
-          tooltip_msg = "disable"
-        }
-        const msg = getMessage(`toggle_button_tooltip_${tooltip_msg}`)
-        await messenger.composeAction.setTitle({ title: `${msg}\n${tooltip}` })
-      } catch (error) {
-        return error
-      }
-      return "ok"
-    },
-  )
+async function updateHotKey(rendered = null, hotkeyOverride = null) {
+  const {
+    "hotkey-input": savedHotkey,
+    "mdhr-mode": mdhr_mode,
+    "enable-markdown-mode": savedEnablePreview,
+  } = await OptionsStore.get([
+    "hotkey-input",
+    "mdhr-mode",
+    "enable-markdown-mode",
+  ])
+  const hotkey_value = hotkeyOverride || savedHotkey
+  const shortkeyStruct = getShortcutStruct(hotkey_value)
+  const tooltip =
+    typeof shortkeyStruct === "string"
+      ? shortkeyStruct
+      : shortkeyStruct?.macShortcut || shortkeyStruct?.shortcut || hotkey_value
+  let enable_preview = savedEnablePreview
+  try {
+    await messenger.commands.update({
+      name: "toggle-markdown",
+      shortcut: hotkey_value,
+    })
+    if (rendered !== null) {
+      enable_preview = rendered
+    }
+    let tooltip_msg
+    if (mdhr_mode === "classic") {
+      tooltip_msg = !enable_preview ? "enable" : "disable"
+    } else if (mdhr_mode === "modern") {
+      tooltip_msg = enable_preview ? "enable" : "disable"
+    } else {
+      tooltip_msg = "disable"
+    }
+    const msg = getMessage(`toggle_button_tooltip_${tooltip_msg}`)
+    await messenger.composeAction.setTitle({ title: `${msg}\n${tooltip}` })
+  } catch (error) {
+    return error
+  }
+  return "ok"
 }
 
 async function setClassicMode(hidden = true) {
@@ -668,9 +693,9 @@ async function setClassicMode(hidden = true) {
       },
       tabId: win.tabs[0].id,
     })
-    await updateHotKey(!hidden)
-    await messenger.menus.update("mdhr-reset-preview", { enabled: false })
   }
+  await updateHotKey(!hidden)
+  await messenger.menus.update("mdhr-reset-preview", { enabled: false })
 }
 
 async function setModernMode(hidden) {
@@ -705,9 +730,9 @@ async function setModernMode(hidden) {
       path: modernHidden ? ICON_INACTIVE : ICON_RENDERED,
       tabId,
     })
-    await updateHotKey(modernHidden)
-    await messenger.menus.update("mdhr-reset-preview", { enabled: true })
   }
+  await updateHotKey(modernHidden)
+  await messenger.menus.update("mdhr-reset-preview", { enabled: true })
 }
 
 async function getComposeData(tab) {

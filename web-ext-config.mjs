@@ -7,7 +7,18 @@ export default {
     filename: "{name}-{version}.xpi",
   },
   sourceDir: "extension",
-  ignoreFiles: ["**/test", "**/test/**"],
+  ignoreFiles: [
+    "**/test",
+    "**/test/**",
+    "locale_maker",
+    "locale_maker/**",
+    "_locales/**/description.txt",
+    "_locales/**/markdown-here-image2.txt",
+    "_locales/**/md-for-screenshot.md.txt",
+    "_locales/**/screenshot-captions.txt",
+    "experiments/**/README*.md",
+    "experiments/**/manifest-snippet.json",
+  ],
   run: {
     // must be in $PATH or a full path
     firefox: "thunderbird",

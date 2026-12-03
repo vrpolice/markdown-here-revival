@@ -23,7 +23,10 @@ export function markedMath(options = {}) {
     async: true,
     async walkTokens(token) {
       if (token.type === "mathInline" || token.type === "mathBlock") {
-        token.html = await mathRenderer(token.math_code, token.type === "mathBlock")
+        token.html = await mathRenderer(
+          token.math_code,
+          token.type === "mathBlock",
+        )
       }
     },
   }
@@ -37,8 +40,8 @@ function createRenderer(options) {
 
   async function mathifyGChart(math_code) {
     return options.math_url
-      .replace(/\{mathcode\}/gi, math_code)
-      .replace(/\{urlmathcode\}/gi, encodeURIComponent(math_code))
+      .replace(/\{mathcode\}/gi, () => math_code)
+      .replace(/\{urlmathcode\}/gi, () => encodeURIComponent(math_code))
   }
 
   async function mathifyTeXZilla(math_code, isBlock) {

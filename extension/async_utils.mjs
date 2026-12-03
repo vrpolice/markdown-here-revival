@@ -65,10 +65,15 @@ const LANGS = [
 ]
 
 export async function getLanguage() {
-  let accepted_langs = await messenger.i18n.getAcceptLanguages()
-  for (let lang of accepted_langs) {
-    if (LANGS.includes(lang)) {
-      return lang
+  const accepted_langs = await messenger.i18n.getAcceptLanguages()
+  for (const lang of accepted_langs) {
+    const normalized = lang.replaceAll("-", "_")
+    if (LANGS.includes(normalized)) {
+      return normalized
+    }
+    const base = normalized.split("_")[0]
+    if (LANGS.includes(base)) {
+      return base
     }
   }
   return "en"

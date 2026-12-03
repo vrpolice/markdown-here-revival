@@ -29,7 +29,7 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
     const { ExtensionParent } = ChromeUtils.importESModule(
       "resource://gre/modules/ExtensionParent.sys.mjs"
     );
-    const { setTimeout } = ChromeUtils.importESModule(
+    const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
         "resource://gre/modules/Timer.sys.mjs"
     );
     // E10SUtils is only needed if extension runs out-of-process
@@ -125,6 +125,7 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
     // iframes. Registered listeners are called for all loaded windows.
     const loadedWindows = []; // array of all currently loaded windows
     const windowLoadListeners = []; // array of all registered callbacks
+    const windowMutationObservers = new Map(); // window -> MutationObserver
     {
       let active = true;
       const notifyListener = function(listener, window) {
@@ -176,7 +177,13 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
         }
       };
       const unloadEventListener = function(event) {
-        const index = loadedWindows.indexOf(event.currentTarget);
+        const win = event.currentTarget;
+        const observer = windowMutationObservers.get(win);
+        if (observer) {
+          observer.disconnect();
+          windowMutationObservers.delete(win);
+        }
+        const index = loadedWindows.indexOf(win);
         if (index >= 0) {
           loadedWindows.splice(index, 1);
         }
@@ -218,8 +225,13 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
             }
           }
         });
-        mutationObserver.observe(window.document,
-            { childList: true, attributes: true, subtree: true });
+        mutationObserver.observe(window.document, {
+          childList: true,
+          attributes: true,
+          attributeFilter: ["src"],
+          subtree: true,
+        });
+        windowMutationObservers.set(window, mutationObserver);
         for (let iframe of window.document.getElementsByTagName("iframe")) {
           if (isChromeIFrame(iframe)) {
             windowMonitor.onOpenWindow(iframe.contentWindow);
@@ -239,6 +251,10 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
       context.callOnClose({close(){
         active = false;
         Services.wm.removeListener(windowMonitor);
+        for (let observer of windowMutationObservers.values()) {
+          observer.disconnect();
+        }
+        windowMutationObservers.clear();
         for (let window of loadedWindows) {
           window.removeEventListener("unload", unloadEventListener);
         }
@@ -402,12 +418,16 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
       frame.style.display = "block";
 
       // Reapply the saved ratio when the compose window is resized
+      let resizeContextTimer = null;
       const onWindowResize = () => {
         if (previewCol.style.display === "none") return;
         const newWidth = Math.round(win.innerWidth * previewRatio);
         previewCol.style.width = newWidth + "px";
         previewCol.setAttribute("width", newWidth);
-        frame.setCustomUIContextProperty("width", newWidth);
+        clearTimeout(resizeContextTimer);
+        resizeContextTimer = setTimeout(() => {
+          frame.setCustomUIContextProperty("width", newWidth);
+        }, 300);
       };
       win.addEventListener("resize", onWindowResize);
 
@@ -423,6 +443,7 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
         splitter.addEventListener("command", onSplitterCommand);
       }
       frame.addCustomUICleanupListener(() => {
+        clearTimeout(resizeContextTimer);
         win.removeEventListener("resize", onWindowResize);
         splitter?.removeEventListener("command", onSplitterCommand);
       });
@@ -441,7 +462,6 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
           previewCol.style.display = lOptions.hidden ? "none" : "inline";
           frame.setCustomUIContextProperty("hidden", lOptions.hidden);
           if (mode === "classic") {
-            const wrapperWidth = wrapper.clientWidth;
             if (!lOptions.hidden) {
               // Hack for setting full width preview
               editorCol.style.width = "0px";
@@ -616,7 +636,10 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
 
             frame.setCustomUIContextProperty("windowId", win.id);
             frame.setCustomUIContextProperty("windowType", win.type)
-            editor_wrapper.querySelector("splitter").style.appearance = "initial";
+            const editorSplitter = editor_wrapper.querySelector("splitter");
+            if (editorSplitter) {
+              editorSplitter.style.appearance = "initial";
+            }
           }
         },
         uninjectFromWindow(window, url) {

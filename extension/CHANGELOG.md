@@ -1,5 +1,40 @@
 # Changelog
 
+## [4.0.34]
+
+### Fixed
+
+- Fix saving custom keyboard shortcuts from the Options page (`updateHotKey` now
+  returns its promise and applies the new shortcut override).
+- Create a fresh `Marked` instance on each `resetMarked()` call so renderer
+  extensions do not accumulate and disabled options actually turn off.
+- Fix options saving order so the options preview uses the updated renderer,
+  refresh live compose preview stylesheets on `cp.renderer-reset`, and ensure
+  `default.css` is loaded before running CSS migrations.
+- Fix `CSSInliner` custom property regex (`--*`), cache allowed property lookups,
+  and inline styles onto the cloned message document without mutating the live
+  preview DOM.
+- Fix CustomUI compose-action icon updates by passing `tabId` explicitly, avoid
+  swallowing unrelated runtime messages in `composescript.js`, guard scroll
+  percentage against division by zero, and reset the Emoji autocomplete instance
+  on destroy so toggling preview off and on keeps autocomplete working.
+- Normalize BCP-47 language tags in `getLanguage()`, read default Thunderbird
+  reply-position preferences, filter `MutationObserver` attributes in CustomUI,
+  debounce resize width persistence, and emit notification close events when a
+  window closes.
+- Exclude non-runtime files (`locale_maker`, store assets, experiment READMEs)
+  from `.xpi` builds and expand ESLint and unit test coverage.
+
+### 中文
+
+- 修复选项页修改自定义快捷键始终失败的问题（`updateHotKey` 现正确返回 Promise 并应用新快捷键）。
+- `resetMarked()` 改为每次创建独立 `Marked` 实例，解决渲染扩展重复叠加以及关闭选项后旧扩展不失效的问题。
+- 修正选项页保存时序与预览刷新逻辑，支持在修改样式后同步刷新已打开撰写窗口的预览 CSS，并确保 `default.css` 在迁移前加载完成。
+- 修复 `CSSInliner` 自定义属性（`--*`）正则缺陷并优化属性匹配缓存，改为向克隆文档写入内联样式而不污染实时预览 DOM。
+- 修复 CustomUI 预览帧更新工具栏图标的消息路由，避免撰写脚本吞掉无关消息，修复滚动同步除零/空指针问题，并修复关闭再开启预览后 Emoji 自动补全失效的问题。
+- 规范化 `getLanguage()` 对 `zh-CN` 等 BCP-47 语言标签的匹配，读取 Thunderbird 默认回复位置偏好，优化 CustomUI 的 DOM 监听过滤与窗口缩放防抖，并完善通知栏窗口关闭清理。
+- 从 `.xpi` 打包中排除非运行时文件，扩大 ESLint 检查范围并补充单元测试。
+
 ## [4.0.33]
 
 - Declare compatibility through Thunderbird 170. The compose editor and send
