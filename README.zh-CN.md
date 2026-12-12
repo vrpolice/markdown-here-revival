@@ -42,7 +42,7 @@ Thunderbird 157 于 2026 年 9 月 30 日发布。第二代项目将 `strict_max
 
 | 扩展版本 | Thunderbird 版本 |
 |----------|-----------------|
-| 4.0.33 – 4.0.34 | **128.0 – 170.\*** |
+| 4.0.33 – 4.0.35 | **128.0 – 170.\*** |
 | 4.0.30 – 4.0.32 | 128.0 – 160.* |
 | 4.0.29 | 128.0 – 156.* |
 | 4.0.27 – 4.0.28 | 128.0 – 155.* |
@@ -59,6 +59,8 @@ Thunderbird 157 于 2026 年 9 月 30 日发布。第二代项目将 `strict_max
 ## 安装
 
 ### 从 XPI 文件安装
+
+使用 4.0.34 或更早版本的用户需手动安装一次 4.0.35 或更高版本。之后，Thunderbird 会根据附加组件更新设置从 GitHub Releases 检查更新。
 
 1. 从 [Releases](../../releases) 页面下载 `markdown-here-revival.xpi`
 2. 打开 Thunderbird → 菜单 → **Add-ons and Themes**
@@ -122,10 +124,10 @@ git clone <this-repo>
 cd markdown-here-revival
 npm install
 make vendored    # 复制/打包 vendor 依赖
-npx web-ext build -s extension -n markdown-here-revival.xpi
+npm run build
 ```
 
-构建好的 XPI 位于 `web-ext-artifacts/markdown-here-revival.xpi`。
+构建需要 Python 3。将 `web-ext-artifacts/` 下同一次构建生成的 `markdown-here-revival.xpi` 和 `updates.json` 一起上传到 `v<版本号>` 对应的 GitHub Release，再将其标记为 Latest。更新清单包含安装包的 SHA-256 校验值，不能单独替换 XPI。
 
 前提条件：Node.js 22+、make、python3。
 

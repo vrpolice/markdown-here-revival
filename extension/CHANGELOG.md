@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.35]
+
+### Added
+
+- Enable Thunderbird's built-in update checks via GitHub Releases (#6). Install
+  4.0.35 or newer manually once if upgrading from 4.0.34 or earlier.
+- 支持 Thunderbird 从 GitHub Releases 检查更新。使用 4.0.34 或更早版本的用户需手动安装一次 4.0.35 或更高版本。
+
 ## [4.0.34]
 
 ### Fixed

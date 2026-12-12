@@ -45,7 +45,7 @@ This fork declares compatibility through **Thunderbird 170**. The compose editor
 
 | Extension version | Thunderbird version |
 |-------------------|---------------------|
-| 4.0.33 – 4.0.34 | **128.0 – 170.\*** |
+| 4.0.33 – 4.0.35 | **128.0 – 170.\*** |
 | 4.0.30 – 4.0.32 | 128.0 – 160.* |
 | 4.0.29 | 128.0 – 156.* |
 | 4.0.27 – 4.0.28 | 128.0 – 155.* |
@@ -62,6 +62,8 @@ This fork declares compatibility through **Thunderbird 170**. The compose editor
 ## Installation
 
 ### Install from XPI
+
+On 4.0.34 or earlier, manually install 4.0.35 or newer once. Thunderbird then checks GitHub Releases for updates according to your add-on update settings.
 
 1. Download `markdown-here-revival.xpi` from the [Releases](../../releases) page
 2. Open Thunderbird → Menu → **Add-ons and Themes**
@@ -125,10 +127,10 @@ git clone https://github.com/<your-username>/markdown-here-revival.git
 cd markdown-here-revival
 npm install
 make vendored     # bundle vendor dependencies
-npx web-ext build -s extension -n markdown-here-revival.xpi
+npm run build
 ```
 
-The built XPI is at `web-ext-artifacts/markdown-here-revival.xpi`.
+The build requires Python 3. Attach both `markdown-here-revival.xpi` and `updates.json` from the same build in `web-ext-artifacts/` to the `v<version>` GitHub release before marking it Latest. The manifest includes the XPI's SHA-256 hash. Never replace the XPI alone.
 
 Prerequisites: Node.js 22+, make, python3.
 
