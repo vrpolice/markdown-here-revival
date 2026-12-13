@@ -38,6 +38,6 @@ test("English and Chinese landing pages share the bilingual site contract", asyn
   assert.match(readme, /Thunderbird 170/)
   assert.match(readmeZh, /Thunderbird 170/)
   for (const page of [english, chinese, readme, readmeZh]) {
-    assert.match(page, /4\.0\.35.*GitHub Releases/)
+    assert.match(page, /4\.0\.36.*GitHub Releases/)
   }
 })

@@ -14,6 +14,7 @@ import DOMPurify from "../vendor/purify.es.mjs"
 import { markdownRender, resetMarked } from "../markdown-render.js"
 
 import {
+  debounce,
   fetchExtFile,
   getHljsStyles,
   getHljsStylesheet,
@@ -135,7 +136,7 @@ import {
     }
 
     previewIframe.addEventListener("load", handlePreviewLoad)
-    previewInput.addEventListener("input", handleInput, false)
+    previewInput.addEventListener("input", debounce(handleInput, 300), false)
     previewInput.addEventListener("scroll", setPreviewScroll, false)
 
     await checkPreviewChanged()

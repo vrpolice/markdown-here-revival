@@ -65,7 +65,15 @@ const LANGS = [
 ]
 
 export async function getLanguage() {
-  const accepted_langs = await messenger.i18n.getAcceptLanguages()
+  let accepted_langs = []
+  try {
+    accepted_langs = await messenger.i18n.getAcceptLanguages()
+  } catch (error) {
+    console.error("Markdown Here Revival: could not list UI languages", error)
+  }
+  if (!Array.isArray(accepted_langs)) {
+    return "en"
+  }
   for (const lang of accepted_langs) {
     const normalized = lang.replaceAll("-", "_")
     if (LANGS.includes(normalized)) {

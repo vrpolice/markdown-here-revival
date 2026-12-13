@@ -45,7 +45,7 @@ This fork declares compatibility through **Thunderbird 170**. The compose editor
 
 | Extension version | Thunderbird version |
 |-------------------|---------------------|
-| 4.0.33 – 4.0.35 | **128.0 – 170.\*** |
+| 4.0.33 – 4.0.36 | **128.0 – 170.\*** |
 | 4.0.30 – 4.0.32 | 128.0 – 160.* |
 | 4.0.29 | 128.0 – 156.* |
 | 4.0.27 – 4.0.28 | 128.0 – 155.* |
@@ -63,7 +63,7 @@ This fork declares compatibility through **Thunderbird 170**. The compose editor
 
 ### Install from XPI
 
-On 4.0.34 or earlier, manually install 4.0.35 or newer once. Thunderbird then checks GitHub Releases for updates according to your add-on update settings.
+On 4.0.34 or earlier, manually install 4.0.36 or newer once. Thunderbird then checks GitHub Releases for updates according to your add-on update settings.
 
 1. Download `markdown-here-revival.xpi` from the [Releases](../../releases) page
 2. Open Thunderbird → Menu → **Add-ons and Themes**

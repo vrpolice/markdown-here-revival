@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.0.36]
+
+### Fixed
+
+- Harden startup against Thunderbird internal API changes toward 162: menu
+  creation, CustomUI context lookup, compose-tab lookup, hotkey update, and
+  experiment registration now degrade gracefully instead of aborting the
+  background script or preview pane.
+- Guard the experiment APIs (`ex_customui`, `notificationbar`, `reply_prefs`)
+  against missing sandbox globals and removed platform surfaces, and use real
+  booleans in the CustomUI schema.
+- Stop options migrations from persisting an empty `main-css` or the invalid
+  legacy math renderer value, and stop deleting storage keys written by newer
+  builds.
+- Fix the macOS suggested shortcut (`MacCtrl+Ctrl+M` -> `MacCtrl+Alt+M`) and
+  add a localized command description.
+
+### 中文
+
+- 针对 Thunderbird 向 162 演进的内部 API 变化加固启动流程：菜单创建、CustomUI 上下文查找、撰写标签页查找、快捷键更新与实验注册失败时优雅降级，不再中断后台脚本或预览窗格。
+- 为实验 API（`ex_customui`、`notificationbar`、`reply_prefs`）增加沙箱全局变量缺失与平台接口移除时的保护，CustomUI 架构改用真实布尔值。
+- 修复选项迁移可能写入空 `main-css` 或无效的旧版数学渲染器值，并停止删除新版本写入的存储键。
+- 修复 macOS 建议快捷键（`MacCtrl+Ctrl+M` 改为 `MacCtrl+Alt+M`）并添加本地化的命令描述。
+
 ## [4.0.35]
 
 ### Added

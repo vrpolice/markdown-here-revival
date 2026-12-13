@@ -16,6 +16,10 @@
     "message": "关闭 Markdown 预览",
     "description": "鼠标悬停在 Markdown 切换按钮上时显示的文本。"
   },
+  "toggle_markdown_command": {
+    "message": "切换 Markdown 预览",
+    "description": "Thunderbird 中显示的键盘快捷键命令说明。"
+  },
   "upgrade_notification_text": {
     "message": "$APPNAME$ 已更新",
     "description": "扩展更新后显示的通知文本。",

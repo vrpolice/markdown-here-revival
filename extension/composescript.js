@@ -115,7 +115,13 @@ function replaceEditorContents(html) {
   selection.removeAllRanges()
   selection.addRange(range)
 
-  if (!window.document.execCommand("insertHTML", false, html)) {
+  let inserted = false
+  try {
+    inserted = window.document.execCommand("insertHTML", false, html)
+  } catch {
+    inserted = false
+  }
+  if (!inserted) {
     range.deleteContents()
     range.insertNode(range.createContextualFragment(html))
   }

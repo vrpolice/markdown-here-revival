@@ -24,14 +24,39 @@ var MdhrSendCompatibility = {
   },
 };
 
-var ex_customui = class extends ExtensionCommon.ExtensionAPI {
+var ExtensionCommonFallback =
+  typeof ExtensionCommon !== "undefined"
+    ? ExtensionCommon
+    : {
+        ExtensionAPI: class {},
+        EventManager: class {
+          api() {
+            return { addListener() {}, removeListener() {} };
+          }
+        }
+      };
+
+var ex_customui = class extends ExtensionCommonFallback.ExtensionAPI {
   getAPI(context) {
-    const { ExtensionParent } = ChromeUtils.importESModule(
-      "resource://gre/modules/ExtensionParent.sys.mjs"
-    );
-    const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
-        "resource://gre/modules/Timer.sys.mjs"
-    );
+    let ExtensionParent;
+    try {
+      ({ ExtensionParent } = ChromeUtils.importESModule(
+        "resource://gre/modules/ExtensionParent.sys.mjs"
+      ));
+    } catch (e) {
+      console.warn("ex_customui: ExtensionParent not available", e);
+      ExtensionParent = { apiManager: { emit() {} } };
+    }
+    let setTimeout, clearTimeout;
+    try {
+      ({ setTimeout, clearTimeout } = ChromeUtils.importESModule(
+          "resource://gre/modules/Timer.sys.mjs"
+      ));
+    } catch (e) {
+      console.warn("ex_customui: Timer not available, using globals", e);
+      setTimeout = globalThis.setTimeout?.bind(globalThis);
+      clearTimeout = globalThis.clearTimeout?.bind(globalThis);
+    }
     // E10SUtils is only needed if extension runs out-of-process
     let E10SUtils;
     try {
@@ -143,9 +168,14 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
         // This method also supports raw dom windows, in addition to the usual
         // interface requestors
         onOpenWindow(window) {
-          if (!(window instanceof Ci.nsIDOMWindow)) {
-            window = window.QueryInterface(
-                Ci.nsIInterfaceRequestor).getInterface(Ci.nsIDOMWindow);
+          if (Ci.nsIDOMWindow && !(window instanceof Ci.nsIDOMWindow)) {
+            try {
+              window = window.QueryInterface(
+                  Ci.nsIInterfaceRequestor).getInterface(Ci.nsIDOMWindow);
+            } catch (e) {
+              console.warn("ex_customui: not a DOM window", e);
+              return;
+            }
           }
           const handleLoad = () => {
             // If the window loaded at about:blank, it will navigate to
@@ -244,13 +274,21 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
           notifyListener(listener, window);
         }
       };
-      Services.wm.addListener(windowMonitor);
-      for (let window of Services.wm.getEnumerator(null)) {
-        windowMonitor.onOpenWindow(window);
+      try {
+        Services.wm.addListener(windowMonitor);
+        for (let window of Services.wm.getEnumerator(null)) {
+          windowMonitor.onOpenWindow(window);
+        }
+      } catch (e) {
+        console.warn("ex_customui: window monitor unavailable", e);
       }
       context.callOnClose({close(){
         active = false;
-        Services.wm.removeListener(windowMonitor);
+        try {
+          Services.wm.removeListener(windowMonitor);
+        } catch (e) {
+          console.warn("ex_customui: could not remove window monitor", e);
+        }
         for (let observer of windowMutationObservers.values()) {
           observer.disconnect();
         }
@@ -336,10 +374,22 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
       }
       parentNode.insertBefore(result, referenceNode || null);
       const initBrowser = () => {
-        ExtensionParent.apiManager.emit("extension-browser-inserted", result);
-        result.messageManager.loadFrameScript(
-            "chrome://extensions/content/ext-browser-content.js", false, true);
-        result.messageManager.sendAsyncMessage("Extension:InitBrowser", {});
+        try {
+          ExtensionParent.apiManager.emit("extension-browser-inserted", result);
+        } catch (e) {
+          console.warn("ex_customui: could not announce browser insertion", e);
+        }
+        if (!result.messageManager) {
+          console.warn("ex_customui: browser has no messageManager yet");
+          return;
+        }
+        try {
+          result.messageManager.loadFrameScript(
+              "chrome://extensions/content/ext-browser-content.js", false, true);
+          result.messageManager.sendAsyncMessage("Extension:InitBrowser", {});
+        } catch (e) {
+          console.warn("ex_customui: could not initialize browser frame", e);
+        }
       }
       if (context.extension.remote) {
         result.addEventListener("DidChangeBrowserRemoteness", initBrowser);
@@ -348,8 +398,10 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
         initBrowser();
       }
       const uiContext = {location};
-      result.messageManager.addMessageListener("ex:customui:getContext",
-          {receiveMessage(message) { return uiContext; }});
+      if (result.messageManager) {
+        result.messageManager.addMessageListener("ex:customui:getContext",
+            {receiveMessage(message) { return uiContext; }});
+      }
       result.setCustomUIContextProperty = function(key, value) {
         uiContext[key] = value;
         fireWebextFrameEvent(result, "context", uiContext, false);
@@ -672,21 +724,26 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
           if (!header) {
             throw new Error("Draft message is no longer available");
           }
-          const folder = header.folder;
-          if (!folder?.isSpecialFolder(Ci.nsMsgFolderFlags.Drafts, true)) {
+          try {
+            const folder = header.folder;
+            if (!folder?.isSpecialFolder(Ci.nsMsgFolderFlags?.Drafts, true)) {
+              return false;
+            }
+            const uri = folder.getUriForMsg(header);
+            const type = Ci.nsIMsgCompType.Draft;
+            const format = Ci.nsIMsgCompFormat.Default;
+            const mailWindow = Services.wm.getMostRecentWindow("mail:3pane");
+            if (mailWindow?.ComposeMessage) {
+              await mailWindow.ComposeMessage(type, format, folder, [uri]);
+            } else {
+              const { MailServices } = ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs");
+              MailServices.compose.OpenComposeWindow(null, header, uri, type, format, null, null, null);
+            }
+            return true;
+          } catch (e) {
+            console.warn("ex_customui: could not open draft", e);
             return false;
           }
-          const uri = folder.getUriForMsg(header);
-          const type = Ci.nsIMsgCompType.Draft;
-          const format = Ci.nsIMsgCompFormat.Default;
-          const mailWindow = Services.wm.getMostRecentWindow("mail:3pane");
-          if (mailWindow?.ComposeMessage) {
-            await mailWindow.ComposeMessage(type, format, folder, [uri]);
-          } else {
-            const { MailServices } = ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs");
-            MailServices.compose.OpenComposeWindow(null, header, uri, type, format, null, null, null);
-          }
-          return true;
         },
         async add(location, url, options) {
           if (!locationHandlers[location]) {

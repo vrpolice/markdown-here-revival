@@ -44,6 +44,7 @@ test("a failed second save restores the first closed editor as the original draf
       { id: 1, tabs: [{ id: 10 }] },
       { id: 2, tabs: [{ id: 20 }] },
     ],
+    getComposeTabId: (win) => win?.tabs?.[0]?.id,
     messenger: {
       compose: {
         saveMessage: async (id) => {

@@ -441,7 +441,15 @@ const previewReady = (async () => {
 })()
 previewReady.catch(showPreviewError)
 
-const previewContext = await messenger.ex_customui.getContext()
+let previewContext = null
+try {
+  previewContext = await messenger.ex_customui.getContext()
+} catch (error) {
+  console.error(
+    "Markdown Here Revival: custom UI context unavailable, preview disabled",
+    error,
+  )
+}
 
 messenger.runtime.onMessage.addListener(
   function (request, sender, responseCallback) {
@@ -460,6 +468,9 @@ messenger.runtime.onMessage.addListener(
       return false
     }
     const context = previewContext
+    if (!context && request.action !== "cp.renderer-reset") {
+      return false
+    }
     const targetWindowId = request.windowId ?? sender.tab?.windowId
     if (
       request.action !== "cp.renderer-reset" &&
@@ -467,7 +478,7 @@ messenger.runtime.onMessage.addListener(
     ) {
       return false
     }
-    if (context.windowType !== "messageCompose") {
+    if (context && context.windowType !== "messageCompose") {
       return false
     }
     switch (request.action) {

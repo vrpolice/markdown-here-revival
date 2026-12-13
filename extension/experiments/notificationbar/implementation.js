@@ -4,8 +4,35 @@
 
 'use strict';
 
-var { EventEmitter, EventManager, ExtensionAPI } = ExtensionCommon;
-var { ExtensionError } = ExtensionUtils;
+var EventEmitter, EventManager, ExtensionAPI, ExtensionError;
+try {
+  ({ EventEmitter, EventManager, ExtensionAPI } = ExtensionCommon);
+} catch {
+  EventEmitter = class {
+    on() {}
+    off() {}
+    emit() {
+      return Promise.resolve([]);
+    }
+  };
+  EventManager = class {
+    api() {
+      return { addListener() {}, removeListener() {} };
+    }
+  };
+  ExtensionAPI = class {};
+}
+try {
+  ({ ExtensionError } = ExtensionUtils);
+} catch {
+  try {
+    ({ ExtensionError } = ChromeUtils.importESModule(
+      "resource://gre/modules/ExtensionUtils.sys.mjs"
+    ));
+  } catch {
+    ExtensionError = class extends Error {};
+  }
+}
 
 class ExtensionNotification {
   constructor(notificationId, properties, parent) {
@@ -47,8 +74,12 @@ class ExtensionNotification {
 
     const getContainerElement = (element) => {
       // Supernova introduced a container element in TB112.
-        return element.shadowRoot.querySelector(".container");
+      try {
+        return element.shadowRoot?.querySelector(".container") || null;
+      } catch {
+        return null;
       }
+    };
 
     const notificationBarCallback = (event) => {
       // Every dismissed notification will also generate a removed notification
@@ -68,7 +99,11 @@ class ExtensionNotification {
       }
     };
 
-    let element = await this.getNotificationBox().appendNotification(
+    const notificationBox = this.getNotificationBox();
+    if (!notificationBox) {
+      return;
+    }
+    let element = await notificationBox.appendNotification(
       `extension-notification-${this.notificationId}`,
         {
           label,
@@ -111,23 +146,40 @@ class ExtensionNotification {
         }
       }
       if (containerElement && this.properties.icon) {
-        containerElement.querySelector("span.icon").style.display = "none"; // because Supernova will display the default (i) icon
+        const iconElement = containerElement.querySelector("span.icon");
+        if (iconElement) {
+          iconElement.style.display = "none"; // because Supernova will display the default (i) icon
+        }
       }
     }
   }
 
   getNotificationBox() {
+    try {
+      return this.getNotificationBoxInternal();
+    } catch (error) {
+      console.error("notificationbar: could not locate notification box", error);
+      return null;
+    }
+  }
+
+  getNotificationBoxInternal() {
     const w = this.parent.extension.windowManager.get(
       this.properties.windowId,
       this.parent.context
     ).window;
+    const NotificationBoxCtor = w.MozElements?.NotificationBox;
+    if (!NotificationBoxCtor) {
+      console.error("notificationbar: MozElements.NotificationBox unavailable");
+      return null;
+    }
     switch (this.properties.placement) {
       case 'top':
         if (!w.gExtensionNotificationTopBox) {
           const messengerBody = w.document.getElementById('messengerBody');
           const toolbox = w.document.querySelector('toolbox');
           if (messengerBody) {
-            w.gExtensionNotificationTopBox = new w.MozElements.NotificationBox(
+            w.gExtensionNotificationTopBox = new NotificationBoxCtor(
               (element) => {
                 element.id = 'extension-notification-top-box';
                 element.setAttribute('notificationside', 'top');
@@ -138,7 +190,7 @@ class ExtensionNotification {
               }
             );
           } else if (toolbox) {
-            w.gExtensionNotificationTopBox = new w.MozElements.NotificationBox(
+            w.gExtensionNotificationTopBox = new NotificationBoxCtor(
               (element) => {
                 element.id = 'extension-notification-top-box';
                 element.setAttribute('notificationside', 'top');
@@ -149,7 +201,7 @@ class ExtensionNotification {
               }
             );
           } else {
-            w.gExtensionNotificationTopBox = new w.MozElements.NotificationBox(
+            w.gExtensionNotificationTopBox = new NotificationBoxCtor(
               (element) => {
                 element.id = 'extension-notification-top-box';
                 element.setAttribute('notificationside', 'top');
@@ -185,7 +237,7 @@ class ExtensionNotification {
             break;
         }
         if (messageBrowser) {
-          return messageBrowser.gMessageNotificationBar.msgNotificationBar;
+          return messageBrowser.gMessageNotificationBar?.msgNotificationBar || null;
         }
         console.error("appendNotification - could not get window for tabId " + this.properties.tabId);
         return null;
@@ -205,7 +257,7 @@ class ExtensionNotification {
         // if there is no default bottom box, use our own
         if (!w.gExtensionNotificationBottomBox) {
           let statusbar = w.document.querySelector('[class~="statusbar"]');
-          w.gExtensionNotificationBottomBox = new w.MozElements.NotificationBox(
+          w.gExtensionNotificationBottomBox = new NotificationBoxCtor(
             (element) => {
               element.id = 'extension-notification-bottom-box';
               element.setAttribute('notificationside', 'bottom');
@@ -228,10 +280,15 @@ class ExtensionNotification {
     // defines the value of closedByUser which is used by the event emitter.
     this.closedByUser = closedByUser;
     const notificationBox = this.getNotificationBox();
+    if (!notificationBox) {
+      return;
+    }
     const notification = notificationBox.getNotificationWithValue(
       `extension-notification-${this.notificationId}`
     );
-    notificationBox.removeNotification(notification);
+    if (notification) {
+      notificationBox.removeNotification(notification);
+    }
   }
 
   cleanup() {
@@ -245,13 +302,25 @@ var notificationbar = class extends ExtensionAPI {
     this.notificationsMap = new Map();
     this.emitter = new EventEmitter();
     this.nextId = 1;
-    Services.obs.addObserver(this, 'domwindowclosed');
+    try {
+      Services.obs.addObserver(this, 'domwindowclosed');
+    } catch (error) {
+      console.error("notificationbar: could not register window observer", error);
+    }
   }
 
   onShutdown() {
-    Services.obs.removeObserver(this, 'domwindowclosed');
+    try {
+      Services.obs.removeObserver(this, 'domwindowclosed');
+    } catch (error) {
+      console.error("notificationbar: could not unregister window observer", error);
+    }
     for (let notification of this.notificationsMap.values()) {
-      notification.remove(/* closedByUser */ false);
+      try {
+        notification.remove(/* closedByUser */ false);
+      } catch (error) {
+        console.error("notificationbar: could not remove notification", error);
+      }
     }
   }
 
@@ -261,7 +330,16 @@ var notificationbar = class extends ExtensionAPI {
     if (!this.context) {
       return;
     }
-    let win = this.context.extension.windowManager.convert(aSubject);
+    let win;
+    try {
+      win = this.context.extension.windowManager.convert(aSubject);
+    } catch (error) {
+      console.error("notificationbar: could not resolve closed window", error);
+      return;
+    }
+    if (!win) {
+      return;
+    }
     for (const [key, value] of [...this.notificationsMap.entries()]) {
       if (value.properties.windowId == win.id) {
         this.notificationsMap.delete(key);

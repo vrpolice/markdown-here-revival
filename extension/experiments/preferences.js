@@ -2,10 +2,27 @@
 
 "use strict"
 
-var { ExtensionUtils } = ChromeUtils.importESModule(
-  "resource://gre/modules/ExtensionUtils.sys.mjs",
-)
-var { ExtensionError } = ExtensionUtils
+var ExtensionError
+try {
+  const { ExtensionUtils } = ChromeUtils.importESModule(
+    "resource://gre/modules/ExtensionUtils.sys.mjs",
+  )
+  ExtensionError = ExtensionUtils.ExtensionError
+} catch {
+  ExtensionError = class extends Error {}
+}
+
+var ExtensionCommonFallback =
+  typeof ExtensionCommon !== "undefined"
+    ? ExtensionCommon
+    : {
+        ExtensionAPI: class {},
+        EventManager: class {
+          api() {
+            return { addListener() {}, removeListener() {} }
+          }
+        },
+      }
 
 // This is the base preference name for all your legacy prefs.
 const BASE_PREF_NAME = "mail.identity."
@@ -20,12 +37,19 @@ const POSITION_MAP = {
 // This is the important part. It implements the functions and events defined in schema.json.
 // The variable must have the same name you've been using so far, "myapi" in this case.
 // eslint-disable-next-line no-unused-vars
-var reply_prefs = class extends ExtensionCommon.ExtensionAPI {
+var reply_prefs = class extends ExtensionCommonFallback.ExtensionAPI {
   getAPI(context) {
     class LegacyPrefsManager {
       constructor() {
         this.observedBranches = new Map()
-        this.QueryInterface = ChromeUtils.generateQI(["nsIObserver", "nsISupportsWeakReference"])
+        try {
+          this.QueryInterface = ChromeUtils.generateQI([
+            "nsIObserver",
+            "nsISupportsWeakReference",
+          ])
+        } catch {
+          this.QueryInterface = []
+        }
       }
 
       addObservedBranch(branch, fire) {
@@ -89,7 +113,7 @@ var reply_prefs = class extends ExtensionCommon.ExtensionAPI {
     return {
       // Again, this key must have the same name.
       reply_prefs: {
-        onFormatChanged: new ExtensionCommon.EventManager({
+        onFormatChanged: new ExtensionCommonFallback.EventManager({
           context,
           name: "reply_prefs.onFormatChanged",
           register: (fire) => {

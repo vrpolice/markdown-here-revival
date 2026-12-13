@@ -47,25 +47,28 @@ export async function restoreRawMarkdownImages(
     renderedImages.set(image.getAttribute(RAW_IMAGE_ID_ATTRIBUTE), image)
   }
 
-  let restored = 0
-  const rawImages = rawDocument.body.querySelectorAll(
-    `img[${RAW_IMAGE_ID_ATTRIBUTE}]`,
+  const rawImages = [
+    ...rawDocument.body.querySelectorAll(`img[${RAW_IMAGE_ID_ATTRIBUTE}]`),
+  ]
+  const sources = await Promise.all(
+    rawImages.map(async (rawImage, position) => {
+      const imageId = rawImage.getAttribute(RAW_IMAGE_ID_ATTRIBUTE)
+      const renderedImage = renderedImages.get(imageId)
+      return resolveSource(renderedImage?.getAttribute("src"), {
+        imageId,
+        position,
+      })
+    }),
   )
-  for (let position = 0; position < rawImages.length; position++) {
-    const rawImage = rawImages[position]
-    const renderedImage = renderedImages.get(
-      rawImage.getAttribute(RAW_IMAGE_ID_ATTRIBUTE),
-    )
-    const source = await resolveSource(renderedImage?.getAttribute("src"), {
-      imageId: rawImage.getAttribute(RAW_IMAGE_ID_ATTRIBUTE),
-      position,
-    })
+  let restored = 0
+  rawImages.forEach((rawImage, index) => {
+    const source = sources[index]
     if (!source) {
-      continue
+      return
     }
     rawImage.setAttribute("src", source)
     restored++
-  }
+  })
 
   return restored
 }

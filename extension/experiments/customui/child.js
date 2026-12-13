@@ -1,4 +1,16 @@
-var ex_customui = class extends ExtensionCommon.ExtensionAPI {
+var ExtensionCommonFallback =
+  typeof ExtensionCommon !== "undefined"
+    ? ExtensionCommon
+    : {
+        ExtensionAPI: class {},
+        EventManager: class {
+          api() {
+            return { addListener() {}, removeListener() {} };
+          }
+        }
+      };
+
+var ex_customui = class extends ExtensionCommonFallback.ExtensionAPI {
   getAPI(context) {
     const listenerFires = [];
     const onEventMessageListener = {
@@ -47,23 +59,35 @@ var ex_customui = class extends ExtensionCommon.ExtensionAPI {
     return {
       ex_customui: {
         async getContext() {
-          const contexts = context.messageManager.sendSyncMessage(
-              "ex:customui:getContext");
-          if (!contexts.length) {
+          let contexts;
+          try {
+            contexts = context.messageManager.sendSyncMessage(
+                "ex:customui:getContext");
+          } catch (e) {
+            throw new Error("getContext may only be called from within a "
+                + "custom ui");
+          }
+          if (!contexts?.length) {
             throw new Error("getContexts may only be called from within a "
                 + "custom ui");
           }
           return contexts[0];
         },
         async setLocalOptions(options) {
-          const success = context.messageManager.sendSyncMessage(
-            "ex:customui:setLocalOptions", options);
-          if (!success.length) {
+          let success;
+          try {
+            success = context.messageManager.sendSyncMessage(
+              "ex:customui:setLocalOptions", options);
+          } catch (e) {
+            throw new Error("setLocalOptions may only be called from within a "
+                + "custom ui");
+          }
+          if (!success?.length) {
             throw new Error("setLocalOptions may only be called from within a "
                 + "custom ui");
           }
         },
-        onEvent: new ExtensionCommon.EventManager({
+        onEvent: new ExtensionCommonFallback.EventManager({
           context,
           name: "ex_customui.onEvent",
           register: fire => {

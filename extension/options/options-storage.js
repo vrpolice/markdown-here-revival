@@ -23,6 +23,7 @@ import {
   migrate_mathRenderer2,
   migrate_macHotkeys,
   migrate_mathCodecogs,
+  migrate_setLastVersion,
 } from "./options_migration.js"
 
 function hotKeyDefault() {
@@ -67,6 +68,7 @@ let MIGRATIONS = [
   migrate_mathRenderer2,
   migrate_macHotkeys,
   migrate_mathCodecogs,
+  migrate_setLastVersion,
   migrate_removeUnused,
 ]
 

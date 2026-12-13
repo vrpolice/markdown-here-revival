@@ -48,11 +48,17 @@ export function testCssSum(checksum) {
   return true
 }
 
-const EXT_STORAGE = window.messenger?.storage.sync || {}
+function getExtStorage() {
+  return window.messenger?.storage?.sync || null
+}
 
 export async function migrate_oldHotKey(options, defaults) {
+  const extStorage = getExtStorage()
+  if (!extStorage) {
+    return null
+  }
   let platformInfo = await messenger.runtime.getPlatformInfo()
-  let old_hotkey = await EXT_STORAGE.get("hotkey")
+  let old_hotkey = await extStorage.get("hotkey")
   old_hotkey = old_hotkey["hotkey"]
   let isMac = Boolean(platformInfo["os"] === "mac")
   if (old_hotkey !== undefined && old_hotkey !== "") {
@@ -62,6 +68,14 @@ export async function migrate_oldHotKey(options, defaults) {
       // eslint-disable-next-line no-unused-vars
     } catch (ex) {
       // do nothing, leave the value as-is
+    }
+    if (
+      !old_hotkey ||
+      typeof old_hotkey !== "object" ||
+      typeof old_hotkey.key !== "string" ||
+      old_hotkey.key === ""
+    ) {
+      return null
     }
     let key_combo = []
     if (old_hotkey.shiftKey) {
@@ -94,7 +108,11 @@ export async function migrate_oldOptions(options, defaults) {
     "main-css",
     "math-value",
   ]
-  const oldOptions = await EXT_STORAGE.get(oldOptionKeys)
+  const extStorage = getExtStorage()
+  if (!extStorage) {
+    return null
+  }
+  const oldOptions = await extStorage.get(oldOptionKeys)
   return collectLegacyOptionChanges(options, defaults, oldOptions)
 }
 
@@ -120,6 +138,9 @@ export async function migrate_badMathValue(options, defaults) {
       while (typeof math_value === "string" && math_value[0] === '"') {
         math_value = JSON.parse(math_value)
       }
+      if (typeof math_value !== "string") {
+        return { "math-value": defaults["math-value"] }
+      }
       return { "math-value": math_value }
     } catch {
       return { "math-value": defaults["math-value"] }
@@ -130,13 +151,24 @@ export async function migrate_badMathValue(options, defaults) {
 
 export async function migrate_MainCSS(options, defaults) {
   // Fix empty CSS caused by race condition (v4.0.15 regression)
-  if (!options["main-css"] || options["main-css"].trim() === "") {
+  if (
+    typeof options["main-css"] !== "string" ||
+    options["main-css"].trim() === ""
+  ) {
+    if (!defaults["main-css"]) {
+      // The default stylesheet failed to load; keep whatever is stored
+      // instead of persisting an empty value over a good one.
+      return null
+    }
     console.log("main-css is empty, resetting to default.")
     return { "main-css": defaults["main-css"] }
   }
   let sha256 = await sha256Digest(options["main-css"])
   if (sha256 !== DEFAULT_CSS_SUM) {
     if (OLD_CSS_SUMS.includes(sha256)) {
+      if (!defaults["main-css"]) {
+        return null
+      }
       console.log("Updating main-css to current default.")
       return { "main-css": defaults["main-css"] }
     }
@@ -153,19 +185,10 @@ export async function migrate_setLastVersion(options) {
   return null
 }
 
-export async function migrate_removeUnused(options, defaults) {
-  let removeKeys = []
-  const defaultKeys = Object.keys(defaults)
-  // Need to operate on the raw storage keys
-  options = await EXT_STORAGE.get()
-  for (const key of Object.keys(options)) {
-    if (!defaultKeys.includes(key)) {
-      removeKeys.push(key)
-    }
-  }
-  if (removeKeys.length > 0) {
-    await EXT_STORAGE.remove(removeKeys)
-  }
+export async function migrate_removeUnused() {
+  // Deliberately a no-op: keys written by a newer build must survive a
+  // downgrade + re-upgrade cycle, and storage.sync tolerates a few dead
+  // legacy keys better than silent settings loss.
   return null
 }
 
@@ -191,7 +214,7 @@ export async function migrate_mathRenderer2(options, defaults) {
   } else if (options["math-renderer"] === "enabled") {
     return {
       "math-renderer-enabled": true,
-      "math-renderer": options["math-renderer"],
+      "math-renderer": defaults["math-renderer"],
     }
   }
   return null

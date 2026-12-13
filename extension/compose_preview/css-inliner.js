@@ -74,24 +74,40 @@ export class CSSInliner {
   // element: The element whose computed styles are read
   // target: The element that receives inline styles (defaults to element)
   inlineStylesForSingleElement(element, target = element) {
-    const view = element.ownerDocument?.defaultView || document.defaultView
-    const computedStyle = view.getComputedStyle(element)
-    if (this.#defaultStyles[element.tagName] == null) {
-      this.#defaultStyles[element.tagName] =
-        view.getDefaultComputedStyle(element)
-    }
-    const defaultStyle = this.#defaultStyles[element.tagName]
-    for (let i = 0; i < computedStyle.length; i++) {
-      const styleName = computedStyle[i]
-      if (this.#isAllowedProp(styleName)) {
-        // exclude default styles
-        if (defaultStyle[styleName] !== computedStyle[styleName]) {
-          target.style[styleName] = computedStyle[styleName]
+    try {
+      const view = element.ownerDocument?.defaultView || document.defaultView
+      const computedStyle = view.getComputedStyle(element)
+      if (this.#defaultStyles[element.tagName] == null) {
+        let defaultStyle = null
+        try {
+          defaultStyle =
+            typeof view.getDefaultComputedStyle === "function"
+              ? view.getDefaultComputedStyle(element)
+              : null
+        } catch {
+          defaultStyle = null
+        }
+        this.#defaultStyles[element.tagName] = defaultStyle
+      }
+      const defaultStyle = this.#defaultStyles[element.tagName]
+      for (let i = 0; i < computedStyle.length; i++) {
+        const styleName = computedStyle[i]
+        if (this.#isAllowedProp(styleName)) {
+          // exclude default styles
+          if (defaultStyle?.[styleName] !== computedStyle[styleName]) {
+            target.style[styleName] = computedStyle[styleName]
+          }
         }
       }
-    }
-    if (target.style.length === 0) {
-      target.removeAttribute("style")
+      if (target.style.length === 0) {
+        target.removeAttribute("style")
+      }
+    } catch (error) {
+      console.error(
+        "Markdown Here Revival: could not inline styles for element",
+        element.tagName,
+        error,
+      )
     }
   }
 }
