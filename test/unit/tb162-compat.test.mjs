@@ -125,3 +125,16 @@ test("manifest mac shortcut and version range are valid for Thunderbird 162", as
     "162 must be inside strict_min/strict_max",
   )
 })
+
+test("preview pane follows the Thunderbird color scheme without leaking into email styles", async () => {
+  const iframeHtml = await read("extension/compose_preview/preview_iframe.html")
+  assert.match(iframeHtml, /color-scheme:\s*light dark/)
+  assert.match(iframeHtml, /background-color:\s*Canvas/)
+  assert.doesNotMatch(iframeHtml, /background-color:\s*#fff/)
+  assert.match(iframeHtml, /prefers-color-scheme:\s*dark/)
+  assert.match(iframeHtml, /CanvasText\s*!important/)
+  assert.match(iframeHtml, /\.markdown-here-wrapper pre code/)
+  assert.match(iframeHtml, /LinkText\s*!important/)
+  const previewJs = await read("extension/compose_preview/compose_preview.js")
+  assert.match(previewJs, /colorScheme\s*=\s*"light"/)
+})

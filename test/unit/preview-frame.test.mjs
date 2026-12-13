@@ -10,8 +10,8 @@ const previewFrame = await readFile(
   "utf8",
 )
 
-test("preview iframe forces a light message canvas for dark Thunderbird themes", () => {
-  assert.match(previewFrame, /background-color:\s*#fff/i)
-  assert.match(previewFrame, /color:\s*#24292f/i)
-  assert.match(previewFrame, /color-scheme:\s*light/i)
+test("preview iframe follows the Thunderbird color scheme", () => {
+  assert.match(previewFrame, /background-color:\s*Canvas/i)
+  assert.match(previewFrame, /color-scheme:\s*light dark/i)
+  assert.doesNotMatch(previewFrame, /background-color:\s*#fff/i)
 })

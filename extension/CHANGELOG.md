@@ -16,6 +16,9 @@
   builds.
 - Fix the macOS suggested shortcut (`MacCtrl+Ctrl+M` -> `MacCtrl+Alt+M`) and
   add a localized command description.
+- Make the compose preview pane follow the Thunderbird color scheme: dark
+  themes get a dark pane with readable light text instead of a forced white
+  background, while sent email keeps explicit light-scheme styles.
 
 ### 中文
 
@@ -23,6 +26,7 @@
 - 为实验 API（`ex_customui`、`notificationbar`、`reply_prefs`）增加沙箱全局变量缺失与平台接口移除时的保护，CustomUI 架构改用真实布尔值。
 - 修复选项迁移可能写入空 `main-css` 或无效的旧版数学渲染器值，并停止删除新版本写入的存储键。
 - 修复 macOS 建议快捷键（`MacCtrl+Ctrl+M` 改为 `MacCtrl+Alt+M`）并添加本地化的命令描述。
+- 撰写窗口预览窗格跟随 Thunderbird 配色：深色主题下窗格为深色且文字可读，不再强制白底；发送邮件仍使用显式浅色样式。
 
 ## [4.0.35]
 

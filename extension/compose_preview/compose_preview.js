@@ -101,18 +101,28 @@ function makeStylesExplicit(sourceDoc, targetDoc = sourceDoc) {
   if (!cssInliner) {
     cssInliner = new CSSInliner()
   }
-  while (sourceWalker.nextNode()) {
-    const targetNode =
-      targetWalker === sourceWalker
-        ? sourceWalker.currentNode
-        : targetWalker.nextNode()
-    if (!targetNode) {
-      break
+  // Email styles must keep light-scheme values even when the preview pane
+  // follows a dark Thunderbird theme: force the light scheme on the source
+  // document while computed styles are read for inlining, then restore it.
+  const rootElement = sourceDoc.documentElement
+  const previousColorScheme = rootElement.style.colorScheme
+  rootElement.style.colorScheme = "light"
+  try {
+    while (sourceWalker.nextNode()) {
+      const targetNode =
+        targetWalker === sourceWalker
+          ? sourceWalker.currentNode
+          : targetWalker.nextNode()
+      if (!targetNode) {
+        break
+      }
+      cssInliner.inlineStylesForSingleElement(
+        sourceWalker.currentNode,
+        targetNode,
+      )
     }
-    cssInliner.inlineStylesForSingleElement(
-      sourceWalker.currentNode,
-      targetNode,
-    )
+  } finally {
+    rootElement.style.colorScheme = previousColorScheme
   }
 }
 

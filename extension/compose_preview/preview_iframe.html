@@ -20,9 +20,9 @@
   <link id="MDHR_tb_style" rel="important stylesheet" href="chrome://messagebody/skin/messageBody.css">
   <style id="MDHR_preview_style">
       html {
-          background-color: #fff;
-          color: #24292f;
-          color-scheme: light;
+          background-color: Canvas;
+          color: CanvasText;
+          color-scheme: light dark;
           height: calc(100% - 15px);
           width: calc(100% - 10px);
           margin: 0;
@@ -30,9 +30,53 @@
         }
 
       body {
-          background-color: #fff;
-          color: #24292f;
+          background-color: Canvas;
+          color: CanvasText;
         }
+
+      @media (prefers-color-scheme: dark) {
+          .markdown-here-wrapper,
+          .markdown-here-wrapper h1,
+          .markdown-here-wrapper h2,
+          .markdown-here-wrapper h3,
+          .markdown-here-wrapper h4,
+          .markdown-here-wrapper h5,
+          .markdown-here-wrapper h6,
+          .markdown-here-wrapper p,
+          .markdown-here-wrapper li,
+          .markdown-here-wrapper dt,
+          .markdown-here-wrapper dd,
+          .markdown-here-wrapper blockquote,
+          .markdown-here-wrapper q,
+          .markdown-here-wrapper td,
+          .markdown-here-wrapper th,
+          .markdown-here-wrapper caption {
+            color: CanvasText !important;
+          }
+
+          .markdown-here-wrapper a {
+            color: LinkText !important;
+          }
+
+          .markdown-here-wrapper code {
+            color: CanvasText !important;
+            background-color: rgba(110, 118, 129, 0.35) !important;
+          }
+
+          .markdown-here-wrapper pre code {
+            color: #24292f !important;
+            background-color: #f6f8fa !important;
+            border-color: #d0d7de !important;
+          }
+
+          .markdown-here-wrapper blockquote,
+          .markdown-here-wrapper q,
+          .markdown-here-wrapper table tr,
+          .markdown-here-wrapper table tr th,
+          .markdown-here-wrapper table tr td {
+            background-color: transparent !important;
+          }
+      }
 
       a:hover {
         cursor: default;
