@@ -35,6 +35,8 @@ test("English and Chinese landing pages share the bilingual site contract", asyn
   )
   assert.match(english, /128–170/)
   assert.match(chinese, /128–170/)
+  assert.match(english, /dark mode/)
+  assert.match(chinese, /深色模式/)
   assert.match(readme, /Thunderbird 170/)
   assert.match(readmeZh, /Thunderbird 170/)
   for (const page of [english, chinese, readme, readmeZh]) {

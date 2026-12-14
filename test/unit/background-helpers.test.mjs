@@ -1,13 +1,31 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { readFile } from "node:fs/promises"
+import vm from "node:vm"
 
 import {
   normalizeBoolean,
   prepareBeforeSend,
   getRenderedContentWhenReady,
+  getComposeTabId,
   sendModeToComposeWindows,
+  showNotification,
   waitForNotificationResponse,
 } from "../../extension/background-helpers.mjs"
+
+test("compose lookup skips missing and unrelated tabs", () => {
+  assert.equal(getComposeTabId({}), undefined)
+  assert.equal(getComposeTabId({ tabs: [{ id: 1, type: "mail" }] }), undefined)
+  assert.equal(
+    getComposeTabId({
+      tabs: [
+        { id: 1, type: "mail" },
+        { id: 2, type: "messageCompose" },
+      ],
+    }),
+    2,
+  )
+})
 
 test("normalizeBoolean accepts stored booleans and legacy string booleans", () => {
   assert.equal(normalizeBoolean(true), true)
@@ -254,4 +272,111 @@ test("waitForNotificationResponse ignores events for other notifications and cle
   assert.equal(onButtonClicked.listenerCount(), 0)
   assert.equal(onClosed.listenerCount(), 0)
   assert.equal(onDismissed.listenerCount(), 0)
+})
+
+function notificationBar() {
+  const cleared = []
+  return {
+    cleared,
+    create: async () => 12,
+    clear: (id) => cleared.push(id),
+    onButtonClicked: createEvent(),
+    onClosed: createEvent(),
+    onDismissed: createEvent(),
+  }
+}
+
+test("missing notification element cancels the send and releases the experiment entry", async () => {
+  const source = await readFile(
+    new URL(
+      "../../extension/experiments/notificationbar/implementation.js",
+      import.meta.url,
+    ),
+    "utf8",
+  )
+  const Bar = vm.runInNewContext(source + "\nnotificationbar", {
+    ExtensionCommon: {
+      ExtensionAPI: class {},
+      EventEmitter: class {},
+      EventManager: class {
+        api() {
+          return createEvent()
+        }
+      },
+    },
+    ExtensionUtils: { ExtensionError: Error },
+    Services: { obs: { addObserver() {} } },
+  })
+  const experiment = new Bar()
+  const box = { appendNotification: async () => null }
+  const { notificationbar } = experiment.getAPI({})
+  // Exercise the real append path with a compose window.
+  experiment.extension = {
+    windowManager: {
+      get: () => ({ window: { gNotification: { notificationbox: box } } }),
+    },
+  }
+  const properties = { windowId: 7, buttons: [], placement: "bottom" }
+  await assert.rejects(notificationbar.create(properties), /not displayed/)
+  const result = await prepareBeforeSend({
+    details: { isPlainText: false },
+    markdownEnabled: false,
+    forgotToRenderCheckEnabled: true,
+    checkForMarkdown: async () => true,
+    confirmUnrenderedSend: async () =>
+      (await showNotification(notificationbar, properties)) === "ok",
+  })
+  assert.deepEqual(result, { cancel: true })
+  assert.equal(experiment.notificationsMap.size, 0)
+})
+
+test("only explicit confirmation allows sending; dismissal cancels", async () => {
+  const bar = notificationBar()
+  for (const [event, expected] of [
+    [bar.onButtonClicked, "ok"],
+    [bar.onDismissed, "cancel"],
+  ]) {
+    const result = showNotification(bar, { windowId: 7 }, { responseMs: 1000 })
+    await new Promise((resolve) => setImmediate(resolve))
+    event.emit(7, 12, "btn-ok")
+    assert.equal(await result, expected)
+    assert.equal(event.listenerCount(), 0)
+  }
+  assert.deepEqual(bar.cleared, [])
+})
+
+test("late notification creation is cleared without waiting for it", async () => {
+  const bar = notificationBar()
+  let complete
+  bar.create = () =>
+    new Promise((resolve) => {
+      complete = resolve
+    })
+  assert.equal(
+    await showNotification(bar, { windowId: 7 }, { createMs: 1 }),
+    "cancel",
+  )
+  complete(12)
+  await Promise.resolve()
+  assert.deepEqual(bar.cleared, [12])
+  assert.equal(bar.onButtonClicked.listenerCount(), 0)
+})
+
+test("expired prompt cannot confirm a later send", async () => {
+  const bar = notificationBar()
+  assert.equal(
+    await showNotification(bar, { windowId: 7 }, { responseMs: 1 }),
+    "cancel",
+  )
+  assert.deepEqual(bar.cleared, [12])
+  for (const event of [bar.onButtonClicked, bar.onClosed, bar.onDismissed]) {
+    assert.equal(event.listenerCount(), 0)
+  }
+  bar.create = async () => 13
+  const next = showNotification(bar, { windowId: 7 })
+  await new Promise((resolve) => setImmediate(resolve))
+  bar.onButtonClicked.emit(7, 12, "btn-ok")
+  bar.onClosed.emit(7, 13)
+  assert.equal(await next, "cancel")
+  assert.deepEqual(bar.cleared, [12])
 })

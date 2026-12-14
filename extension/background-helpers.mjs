@@ -113,20 +113,78 @@ export async function sendModeToComposeWindows(windows, action, sendMessage) {
   }
 }
 
+export function getComposeTabId(win) {
+  const tabs = win?.tabs
+  const compose = tabs?.find((tab) => tab.type === "messageCompose")
+  const tab = compose ?? (tabs?.length === 1 && !tabs[0].type ? tabs[0] : null)
+  return Number.isInteger(tab?.id) ? tab.id : undefined
+}
+
+export function withTimeout(promise, ms, label) {
+  let timerId
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timerId = setTimeout(
+        () => reject(new Error(`Timeout: ${label} (${ms}ms)`)),
+        ms,
+      )
+    }),
+  ]).finally(() => clearTimeout(timerId))
+}
+
+export async function showNotification(
+  bar,
+  properties,
+  { createMs = 5000, responseMs = 120000 } = {},
+) {
+  let creation
+  try {
+    creation = Promise.resolve(bar.create(properties))
+    const notificationId = await withTimeout(creation, createMs, "notification")
+    if (!Number.isInteger(notificationId) || notificationId < 1) {
+      throw new Error("Invalid notification ID")
+    }
+    return await waitForNotificationResponse({
+      windowId: properties.windowId,
+      notificationId,
+      onButtonClicked: bar.onButtonClicked,
+      onClosed: bar.onClosed,
+      onDismissed: bar.onDismissed,
+      responseMs,
+    })
+  } catch (error) {
+    console.error("Markdown Here Revival: notification cancelled", error)
+    // Creation may finish after the deadline. Never wait for UI cleanup to send.
+    creation
+      ?.then(
+        (id) => {
+          if (Number.isInteger(id) && id > 0) return bar.clear(id)
+        },
+        () => undefined,
+      )
+      .catch((error) => console.error("Notification cleanup failed", error))
+    return "cancel"
+  }
+}
+
 export function waitForNotificationResponse({
   windowId,
   notificationId,
   onButtonClicked,
   onClosed,
   onDismissed,
+  responseMs = 120000,
 }) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let settled = false
+    let timer
 
     const cleanup = () => {
-      onButtonClicked.removeListener(onButtonClickedListener)
-      onClosed.removeListener(onClosedListener)
-      onDismissed.removeListener(onDismissedListener)
+      clearTimeout(timer)
+      onButtonClicked?.removeListener(onButtonClickedListener)
+      onClosed?.removeListener(onClosedListener)
+      onDismissed?.removeListener(onDismissedListener)
     }
 
     const finish = (response) => {
@@ -161,8 +219,17 @@ export function waitForNotificationResponse({
       }
     }
 
-    onButtonClicked.addListener(onButtonClickedListener)
-    onClosed.addListener(onClosedListener)
-    onDismissed.addListener(onDismissedListener)
+    try {
+      onButtonClicked.addListener(onButtonClickedListener)
+      onClosed.addListener(onClosedListener)
+      onDismissed.addListener(onDismissedListener)
+      timer = setTimeout(() => {
+        cleanup()
+        reject(new Error("Notification response timed out"))
+      }, responseMs)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
   })
 }

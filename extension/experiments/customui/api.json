@@ -10,22 +10,22 @@
         "properties": {
           "height": {
             "type": "integer",
-            "optional": "true",
+            "optional": true,
             "description": "Desired total height of the custom UI component, in pixels. The actual available height may differ (and change dynamically)."
           },
           "width": {
             "type": "integer",
-            "optional": "true",
+            "optional": true,
             "description": "Desired total width of the custom UI component, in pixels. The actual available height may differ (and change dynamically)."
           },
           "hidden": {
             "type": "boolean",
-            "optional": "true",
+            "optional": true,
             "description": "If set to true, the custom UI component will not be visible (and thus not take up any screen space). This field is useful to selectively show or hide a component using local options."
           },
           "mode": {
             "type": "string",
-            "optional": "true",
+            "optional": true,
             "description": "modern or classic mode"
           }
         }
@@ -58,7 +58,7 @@
           {
             "name": "options",
             "$ref": "LocationOptions",
-            "optional": "true",
+            "optional": true,
             "description": "Additional options how the UI shall be loaded."
           }
         ]
@@ -115,7 +115,7 @@
         "name": "setLocalOptions",
         "description": "If called from within a document loaded as custom UI through this API, this method can be used to supply location options for the current document only.",
         "type": "function",
-        "async": "true",
+        "async": true,
         "parameters": [
           {
             "name": "options",

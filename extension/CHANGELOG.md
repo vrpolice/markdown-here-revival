@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.0.36]
+
+### English
+
+- The live preview now follows Thunderbird’s light or dark theme when using the default message CSS. Preview colors stay out of outgoing mail. Custom CSS and HTML signatures retain their original formatting.
+- If the Markdown confirmation cannot be displayed or times out, sending is cancelled rather than waiting indefinitely.
+- Improved compose window detection, menu initialization, shortcut descriptions and migration of older settings.
+
+Thunderbird 128–170. Version 4.0.35 can check for this update via GitHub Releases. On 4.0.34 or earlier, manually install the XPI once.
+
+Thank you to @toskaman for [PR #7](https://github.com/vrpolice/markdown-here-revival/pull/7), which contributed the adaptive preview and Thunderbird 162 compatibility improvements. Selected changes were adapted for this release.
+
+### 中文
+
+- 使用默认正文 CSS 时，实时预览会跟随 Thunderbird 的明暗主题。深色预览配色不会写入发出的邮件，自定义 CSS 和 HTML 签名保留原有格式。
+- 未渲染 Markdown 的确认提示无法显示或等待超时时，插件会取消发送，避免一直等待。
+- 改进撰写窗口识别、菜单初始化、快捷键说明和旧设置迁移。
+
+支持 Thunderbird 128–170。4.0.35 可通过 GitHub Releases 检查本次更新；4.0.34 或更早版本需手动安装一次 XPI。
+
+感谢 @toskaman 在 [PR #7](https://github.com/vrpolice/markdown-here-revival/pull/7) 中贡献深色预览和 Thunderbird 162 兼容性改进。本版选取并调整了其中的部分实现。
+
 ## [4.0.35]
 
 ### Added

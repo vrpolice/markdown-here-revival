@@ -9,11 +9,13 @@
  */
 import { getMessage, toInt } from "./async_utils.mjs"
 import {
+  getComposeTabId,
   normalizeBoolean,
   prepareBeforeSend,
   getRenderedContentWhenReady,
   sendModeToComposeWindows,
-  waitForNotificationResponse,
+  showNotification,
+  withTimeout,
 } from "./background-helpers.mjs"
 import {
   restoreRawMarkdownImages,
@@ -187,8 +189,31 @@ messenger.composeAction.onClicked.addListener((tab) => {
   return composeAction(tab.windowId)
 })
 
+// Menu creation must never abort background startup: composeScripts and
+// onBeforeSend registration below are load-bearing, menus are not.
+async function safeCreateMenu(properties) {
+  try {
+    return await messenger.menus.create(properties)
+  } catch (error) {
+    console.error(
+      "Markdown Here Revival: could not create menu",
+      properties.id,
+      error,
+    )
+    return properties.id
+  }
+}
+
+async function safeMenusUpdate(menuId, properties) {
+  try {
+    await messenger.menus.update(menuId, properties)
+  } catch (error) {
+    console.error("Markdown Here Revival: could not update menu", menuId, error)
+  }
+}
+
 // Add a context menu to the composeAction button
-const menu_reset_id = await messenger.menus.create({
+const menu_reset_id = await safeCreateMenu({
   id: "mdhr-reset-preview",
   title: getMessage("reset_preview"),
   contexts: ["compose_action"],
@@ -200,7 +225,7 @@ messenger.menus.onClicked.addListener(async (info, tab) => {
 })
 
 // Add context menu to message list allowing editing of markdown of a previously sent message
-const menu_edit_markdown_id = await messenger.menus.create({
+const menu_edit_markdown_id = await safeCreateMenu({
   id: "mdhr-message-edit-as-new",
   title: getMessage("edit_as_new_markdown_message"),
   contexts: ["message_list"],
@@ -324,19 +349,6 @@ messenger.commands.onCommand.addListener(async function (command) {
   }
 })
 
-function withTimeout(promise, ms, label) {
-  let timerId
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timerId = setTimeout(
-        () => reject(new Error(`Timeout: ${label} (${ms}ms)`)),
-        ms,
-      )
-    }),
-  ]).finally(() => clearTimeout(timerId))
-}
-
 messenger.compose.onBeforeSend.addListener(async function (tab, details) {
   const reportRenderFailure = async (error) => {
     console.error("Markdown Here Revival: onBeforeSend error:", error)
@@ -441,15 +453,22 @@ messenger.compose.onBeforeSend.addListener(async function (tab, details) {
 })
 
 messenger.tabs.onCreated.addListener(async function (tab) {
-  if (tab.type !== "messageCompose") {
-    return
-  }
-  const composeDetails = await messenger.compose.getComposeDetails(tab.id)
-  if (composeDetails.isPlainText) {
-    await messenger.runtime.sendMessage({
-      action: "cp.disableForPlainText",
-      windowId: tab.windowId,
-    })
+  try {
+    if (tab.type !== "messageCompose") {
+      return
+    }
+    const composeDetails = await messenger.compose.getComposeDetails(tab.id)
+    if (composeDetails.isPlainText) {
+      await messenger.runtime.sendMessage({
+        action: "cp.disableForPlainText",
+        windowId: tab.windowId,
+      })
+    }
+  } catch (error) {
+    console.error(
+      "Markdown Here Revival: could not check plain-text compose window",
+      error,
+    )
   }
 })
 
@@ -492,7 +511,10 @@ async function doClassicRender(windowId) {
     populate: true,
     windowTypes: ["messageCompose"],
   })
-  const tabId = win.tabs[0].id
+  const tabId = getComposeTabId(win)
+  if (tabId === undefined) {
+    return
+  }
   const classicState = await messenger.tabs.sendMessage(tabId, {
     action: "classic-state",
   })
@@ -568,7 +590,10 @@ async function toggleMDPreview(windowId) {
     populate: true,
     windowTypes: ["messageCompose"],
   })
-  const tabId = win.tabs[0].id
+  const tabId = getComposeTabId(win)
+  if (tabId === undefined) {
+    return
+  }
   let composeDetails = await messenger.compose.getComposeDetails(tabId)
   // Do not try to render plain text emails
   if (composeDetails.isPlainText) {
@@ -606,7 +631,7 @@ async function toggleMDPreview(windowId) {
 }
 
 async function openNotification(windowId, message, priority, button_labels) {
-  const notificationId = await messenger.notificationbar.create({
+  return showNotification(messenger.notificationbar, {
     windowId: windowId,
     priority: priority,
     label: message,
@@ -621,13 +646,6 @@ async function openNotification(windowId, message, priority, button_labels) {
       },
     ],
     placement: "bottom",
-  })
-  return waitForNotificationResponse({
-    windowId,
-    notificationId,
-    onButtonClicked: messenger.notificationbar.onButtonClicked,
-    onClosed: messenger.notificationbar.onClosed,
-    onDismissed: messenger.notificationbar.onDismissed,
   })
 }
 
@@ -653,6 +671,15 @@ async function updateHotKey(rendered = null, hotkeyOverride = null) {
       name: "toggle-markdown",
       shortcut: hotkey_value,
     })
+  } catch (error) {
+    // commands.update is unavailable in some Thunderbird builds; the
+    // tooltip below must still update.
+    console.error(
+      "Markdown Here Revival: could not update hotkey shortcut",
+      error,
+    )
+  }
+  try {
     if (rendered !== null) {
       enable_preview = rendered
     }
@@ -683,19 +710,22 @@ async function setClassicMode(hidden = true) {
     await sendModeToComposeWindows([win], "cp.set-classic-mode", (message) =>
       messenger.runtime.sendMessage(message),
     )
-    await messenger.composeAction.setIcon({
-      path: {
-        16: ICON_INACTIVE,
-        19: ICON_INACTIVE,
-        32: ICON_INACTIVE,
-        38: ICON_INACTIVE,
-        64: ICON_INACTIVE,
-      },
-      tabId: win.tabs[0].id,
-    })
+    const tabId = getComposeTabId(win)
+    if (tabId !== undefined) {
+      await messenger.composeAction.setIcon({
+        path: {
+          16: ICON_INACTIVE,
+          19: ICON_INACTIVE,
+          32: ICON_INACTIVE,
+          38: ICON_INACTIVE,
+          64: ICON_INACTIVE,
+        },
+        tabId,
+      })
+    }
   }
   await updateHotKey(!hidden)
-  await messenger.menus.update("mdhr-reset-preview", { enabled: false })
+  await safeMenusUpdate("mdhr-reset-preview", { enabled: false })
 }
 
 async function setModernMode(hidden) {
@@ -716,7 +746,10 @@ async function setModernMode(hidden) {
   })
   const wins = await getOpenComposeWindows()
   for (const win of wins) {
-    const tabId = win.tabs[0].id
+    const tabId = getComposeTabId(win)
+    if (tabId === undefined) {
+      continue
+    }
     const classicState = await messenger.tabs.sendMessage(tabId, {
       action: "classic-state",
     })
@@ -732,7 +765,7 @@ async function setModernMode(hidden) {
     })
   }
   await updateHotKey(modernHidden)
-  await messenger.menus.update("mdhr-reset-preview", { enabled: true })
+  await safeMenusUpdate("mdhr-reset-preview", { enabled: true })
 }
 
 async function getComposeData(tab) {
@@ -775,7 +808,11 @@ async function injectMDPreview() {
   const closedDrafts = []
   try {
     for (const win of await getOpenComposeWindows()) {
-      const { messages } = await messenger.compose.saveMessage(win.tabs[0].id, {
+      const tabId = getComposeTabId(win)
+      if (tabId === undefined) {
+        continue
+      }
+      const { messages } = await messenger.compose.saveMessage(tabId, {
         mode: "draft",
       })
       if (messages?.length !== 1 || !Number.isInteger(messages[0].id)) {

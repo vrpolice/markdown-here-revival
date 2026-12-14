@@ -17,8 +17,8 @@ export function markedMath(options = {}) {
   const mathRenderer = createRenderer(options)
   return {
     extensions: [
-      mathBlock(options, createRenderer(options)),
-      mathInline(options, createRenderer(options)),
+      mathBlock(options, mathRenderer),
+      mathInline(options, mathRenderer),
     ],
     async: true,
     async walkTokens(token) {

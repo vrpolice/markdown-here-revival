@@ -16,6 +16,10 @@
     "message": "Disable markdown preview",
     "description": "text shown when user hovers mouse over Markdown Toggle button"
   },
+  "toggle_markdown_command": {
+    "message": "Toggle Markdown preview",
+    "description": "Keyboard shortcut command description shown by Thunderbird"
+  },
   "upgrade_notification_text": {
     "message": "$APPNAME$ updated",
     "description": "Text on the notification shown when Markdown Here has been updated",

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "__MSG_app_name__",
-  "version": "4.0.35",
+  "version": "4.0.36",
   "description": "__MSG_app_slogan__",
   "author": "vrpolice",
   "homepage_url": "https://github.com/vrpolice/markdown-here-revival",
@@ -68,6 +68,7 @@
   },
   "commands": {
     "toggle-markdown": {
+      "description": "__MSG_toggle_markdown_command__",
       "suggested_key": {
         "default": "Ctrl+Alt+M",
         "mac": "MacCtrl+Ctrl+M"

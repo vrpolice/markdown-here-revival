@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 import vm from "node:vm"
+import { getComposeTabId } from "../../extension/background-helpers.mjs"
 
 const background = await readFile(
   new URL("../../extension/backgroundscript.js", import.meta.url),
@@ -39,6 +40,7 @@ test("a failed second save restores the first closed editor as the original draf
   const closed = []
   const reopened = []
   const context = vm.createContext({
+    getComposeTabId,
     OptionsStore: { get: async () => ({ "mdhr-mode": "classic" }) },
     getOpenComposeWindows: async () => [
       { id: 1, tabs: [{ id: 10 }] },

@@ -47,7 +47,7 @@ class ExtensionNotification {
 
     const getContainerElement = (element) => {
       // Supernova introduced a container element in TB112.
-        return element.shadowRoot.querySelector(".container");
+        return element.shadowRoot?.querySelector(".container");
       }
 
     const notificationBarCallback = (event) => {
@@ -79,8 +79,9 @@ class ExtensionNotification {
         buttonSet,
       );
 
-    if (!element)
-      return;
+    if (!element) {
+      throw new ExtensionError("Notification was not displayed");
+    }
 
     const allowedCssPropNames = [
       'background',
@@ -111,7 +112,8 @@ class ExtensionNotification {
         }
       }
       if (containerElement && this.properties.icon) {
-        containerElement.querySelector("span.icon").style.display = "none"; // because Supernova will display the default (i) icon
+        const iconElement = containerElement.querySelector("span.icon");
+        if (iconElement) iconElement.style.display = "none";
       }
     }
   }
@@ -231,7 +233,7 @@ class ExtensionNotification {
     const notification = notificationBox.getNotificationWithValue(
       `extension-notification-${this.notificationId}`
     );
-    notificationBox.removeNotification(notification);
+    if (notification) notificationBox.removeNotification(notification);
   }
 
   cleanup() {
@@ -283,15 +285,26 @@ var notificationbar = class extends ExtensionAPI {
             notificationId,
             extensionNotification,
           );
-          await extensionNotification.append();
-          return notificationId;
+          try {
+            await extensionNotification.append();
+            if (!self.notificationsMap.has(notificationId)) {
+              throw new ExtensionError("Notification closed during creation");
+            }
+            return notificationId;
+          } catch (error) {
+            extensionNotification.cleanup();
+            throw error;
+          }
         },
 
         async clear(notificationId) {
           if (self.notificationsMap.has(notificationId)) {
-            self.notificationsMap
-              .get(notificationId)
-              .remove(/* closedByUser */ false);
+            const notification = self.notificationsMap.get(notificationId);
+            try {
+              notification.remove(/* closedByUser */ false);
+            } finally {
+              notification.cleanup();
+            }
             return true;
           }
           return false;

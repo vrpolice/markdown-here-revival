@@ -12,9 +12,10 @@ import {
   getSyntaxCSS,
   toInt,
 } from "../async_utils.mjs"
-import { normalizeBoolean } from "../background-helpers.mjs"
+import { getComposeTabId, normalizeBoolean } from "../background-helpers.mjs"
 import OptionsStore from "../options/options-storage.js"
 import { CSSInliner } from "./css-inliner.js"
+import { cloneForSending, updatePreviewTheme } from "./preview-theme.js"
 import { MdhrMangle } from "../mdhr-mangle.js"
 import { strToBase64 } from "../base64.js"
 import { markdownRender, resetMarked } from "../markdown-render.js"
@@ -53,8 +54,7 @@ function escapeHTML(strings, html) {
 
 function cloneRenderedMessage() {
   const sourceDocument = p_iframe.contentDocument
-  const clonedDocument = sourceDocument.cloneNode(true)
-  makeStylesExplicit(sourceDocument, clonedDocument)
+  const clonedDocument = cloneForSending(sourceDocument, makeStylesExplicit)
 
   for (const sourceWrapper of sourceDocument.querySelectorAll(
     "div.external-content",
@@ -319,7 +319,7 @@ async function getTabIdFromWinId(winId) {
     populate: true,
     windowTypes: ["messageCompose"],
   })
-  return win.tabs[0]?.id
+  return getComposeTabId(win)
 }
 
 async function getTabId() {
@@ -391,6 +391,7 @@ async function refreshPreviewStyles() {
   const mainStyle = doc.getElementById("MDHR_main_css")
   if (mainStyle) {
     mainStyle.textContent = main_css
+    applyPreviewTheme()
   }
   const syntaxStyle = doc.getElementById("MDHR_syntax_css")
   if (syntaxStyle) {
@@ -411,6 +412,16 @@ function parseHTMLFromString(string) {
 
 let contentDiv
 const p_iframe = document.getElementById("preview_frame")
+const darkTheme = window.matchMedia("(prefers-color-scheme: dark)")
+let defaultCSS = ""
+
+function applyPreviewTheme() {
+  const doc = p_iframe.contentDocument
+  const main = doc?.getElementById("MDHR_main_css")
+  if (main) {
+    updatePreviewTheme(doc, darkTheme.matches, main.textContent, defaultCSS)
+  }
+}
 
 async function loadIFrame() {
   const main_css = await getMainCSS()
@@ -435,6 +446,9 @@ async function loadIFrame() {
 
 const previewReady = (async () => {
   await loadIFrame()
+  defaultCSS = await fetchExtFile("/default.css").catch(() => "")
+  applyPreviewTheme()
+  darkTheme.addEventListener("change", applyPreviewTheme)
   await resetMarked()
   await previewFrameLoaded()
   cssInliner = new CSSInliner()
