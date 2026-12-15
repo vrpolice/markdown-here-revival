@@ -130,7 +130,13 @@ make vendored     # bundle vendor dependencies
 npm run build
 ```
 
-The build requires Python 3. Attach both `markdown-here-revival.xpi` and `updates.json` from the same build in `web-ext-artifacts/` to the `v<version>` GitHub release before marking it Latest. The manifest includes the XPI's SHA-256 hash. Never replace the XPI alone.
+The build requires Python 3. It generates the XPI and its matching `updates.json` in `web-ext-artifacts/`.
+
+### Publishing a stable release
+
+Update the manifest, package versions and documentation. Put bilingual notes under `## [X.Y.Z]` at the top of `extension/CHANGELOG.md`. After pushing the release commit to main, tag that commit with `git tag vX.Y.Z` and push the tag with `git push origin vX.Y.Z` (replace X.Y.Z with the new version).
+
+GitHub Actions tests the build, verifies the update manifest and publishes both files together as Latest. Do not create a separate release or replace the XPI alone: its SHA-256 must match the manifest. Ordinary commits and pull requests do not publish releases.
 
 Prerequisites: Node.js 22+, make, python3.
 

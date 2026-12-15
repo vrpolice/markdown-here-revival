@@ -127,7 +127,13 @@ make vendored    # 复制/打包 vendor 依赖
 npm run build
 ```
 
-构建需要 Python 3。将 `web-ext-artifacts/` 下同一次构建生成的 `markdown-here-revival.xpi` 和 `updates.json` 一起上传到 `v<版本号>` 对应的 GitHub Release，再将其标记为 Latest。更新清单包含安装包的 SHA-256 校验值，不能单独替换 XPI。
+构建需要 Python 3。安装包和对应的 `updates.json` 会自动生成在 `web-ext-artifacts/` 目录下。
+
+### 发布正式版
+
+更新插件和 npm 包版本、文档，并在 `extension/CHANGELOG.md` 顶部用 `## [X.Y.Z]` 标题写好中英文说明。将发布提交推送到 main 后，在该提交上执行 `git tag vX.Y.Z`，再执行 `git push origin vX.Y.Z`（将 X.Y.Z 换成新版本号）。
+
+GitHub Actions 会自动构建、测试、校验更新清单，随后将两个附件一起发布为最新正式版。无需另建 Release，也不要单独替换 XPI，否则会导致 SHA-256 校验失败。普通提交和 PR 不会发布版本。
 
 前提条件：Node.js 22+、make、python3。
 
