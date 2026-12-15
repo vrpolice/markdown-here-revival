@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: ['**']
   pull_request:
 
 permissions:
@@ -12,51 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm clean-install
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-      - run: node --test test/release.test.mjs
-      - name: Prepare release notes and validate tag
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        run: python3 tools/rel_notes.py "$GITHUB_REF_NAME"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        with:
-          name: release
-          if-no-files-found: error
-          path: |
-            web-ext-artifacts/notes.md
-            web-ext-artifacts/markdown-here-revival.xpi
-            web-ext-artifacts/updates.json
-
-  publish:
-    needs: verify
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'vrpolice/markdown-here-revival' && !github.event.deleted
-    runs-on: ubuntu-latest
-    concurrency: stable-release
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release
-      - name: Publish verified XPI and update manifest together
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
-          tag="$GITHUB_REF_NAME"
-          if [[ "$latest" == "$tag" || "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
-            echo "::error::$tag must be newer than $latest"
-            exit 1
-          fi
-          gh release create "$tag" --verify-tag --latest \
-            --title "Markdown Here Revival ${tag#v}" --notes-file notes.md \
-            markdown-here-revival.xpi updates.json
+          persist-credentials: false
+      - uses: ./.github/actions/verify

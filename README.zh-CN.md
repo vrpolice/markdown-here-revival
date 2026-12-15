@@ -131,7 +131,10 @@ npm run build
 
 ### 发布正式版
 
-更新插件和 npm 包版本、文档，并在 `extension/CHANGELOG.md` 顶部用 `## [X.Y.Z]` 标题写好中英文说明。将发布提交推送到 main 后，在该提交上执行 `git tag vX.Y.Z`，再执行 `git push origin vX.Y.Z`（将 X.Y.Z 换成新版本号）。
+更新插件和 npm 包版本、文档，并在 `extension/CHANGELOG.md` 顶部用 `## [X.Y.Z]` 标题写好中英文说明。将发布提交推送到 main 后，选择以下一种方式发布（将 X.Y.Z 换成新版本号）：
+
+- 打开 [Actions → Release](https://github.com/vrpolice/markdown-here-revival/actions/workflows/release.yml)，点击 **Run workflow**，选择 `main`，输入 `vX.Y.Z` 后运行。工作流会自动创建标签。
+- 或在发布提交上执行 `git tag vX.Y.Z`，再执行 `git push origin vX.Y.Z`。
 
 GitHub Actions 会自动构建、测试、校验更新清单，随后将两个附件一起发布为最新正式版。无需另建 Release，也不要单独替换 XPI，否则会导致 SHA-256 校验失败。普通提交和 PR 不会发布版本。
 

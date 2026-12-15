@@ -134,7 +134,10 @@ The build requires Python 3. It generates the XPI and its matching `updates.json
 
 ### Publishing a stable release
 
-Update the manifest, package versions and documentation. Put bilingual notes under `## [X.Y.Z]` at the top of `extension/CHANGELOG.md`. After pushing the release commit to main, tag that commit with `git tag vX.Y.Z` and push the tag with `git push origin vX.Y.Z` (replace X.Y.Z with the new version).
+Update the manifest, package versions and documentation. Put bilingual notes under `## [X.Y.Z]` at the top of `extension/CHANGELOG.md`. Push the release commit to main, then choose **one** method:
+
+- Open [Actions → Release](https://github.com/vrpolice/markdown-here-revival/actions/workflows/release.yml), select **Run workflow** on `main` and enter `vX.Y.Z` with the new version. The workflow creates the tag.
+- Or tag the release commit locally with `git tag vX.Y.Z` and push it with `git push origin vX.Y.Z`.
 
 GitHub Actions tests the build, verifies the update manifest and publishes both files together as Latest. Do not create a separate release or replace the XPI alone: its SHA-256 must match the manifest. Ordinary commits and pull requests do not publish releases.
 
